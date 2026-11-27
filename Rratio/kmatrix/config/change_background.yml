@@ -16,7 +16,7 @@ paths:
   data_path: 
      - "data/BES2002/ins552757-v1.root"
      - "data/BESII2006A/table_2.root"
-  save_path: "correspondance_check_nobkg"
+  save_path: "DD_psi_no_bkg/limits_"
   CM_path: "kmatrix/includes/2026_10_19/"
 
 constants:
@@ -29,6 +29,8 @@ plotting:
   limits:
     low: 3.55
     high: 4.85
+    vmax: 5.6
+    vmin: 1.79
   group_tex:
     ee       : '$e^{+}e^{-}$'
     DD       : '$D\overline{D}$'
@@ -45,14 +47,15 @@ plotting:
      - "BESII 2006A"
 fit:
   fit_range:
-    low : 3.55
+    low : 3.69
     high: 4.85
-  n_starts: 1
+  n_starts: 2
   seed: 1
   jitter:                # std-dev of the random restart jitter, by parameter kind
     mass: 0.02
     coupling: 0.4
     baseline: 0.0
+    non_res: 0.05
 
 # ---- channels ----------------------------------------------------------
 # role: production   marks the single channel the photon couples to (e+e-)
@@ -193,14 +196,14 @@ resonances:
     couplings:
       ee:  {start: 0.30, limits: [0, 8.0]}
       eff_psi_2S:  {start: 0.30, limits: [0, 8.0]}
-      DD:  {start: 0.50, limits: [-8.0, 8.0]}
-      DsDs:  {start: 0.0, limits: [-8.0, 8.0]}
-      DstDst: {start: 0.0, limits: [-8.0, 8.0]}
-      DstD: {start: 0.0, limits: [-8.0, 8.0]}
-      DstDs: {start: 0.0, limits: [-8.0, 8.0]}
-      DstsDsts: {start: 0.0, limits: [-8.0, 8.0]}
-      D1D: {start: 0.0, limits: [-8.0, 8.0]}
-      D2D: {start: 0.0, limits: [-8.0, 8.0]}
+      DD:  {start: 0.0, limits: "FIXED"}
+      DsDs:  {start: 0.0, limits: "FIXED"}
+      DstDst: {start: 0.0, limits: "FIXED"}
+      DstD: {start: 0.0, limits: "FIXED"}
+      DstDs: {start: 0.0, limits: "FIXED"}
+      DstsDsts: {start: 0.0, limits: "FIXED"}
+      D1D: {start: 0.0, limits: "FIXED"}
+      D2D: {start: 0.0, limits: "FIXED"}
       
   - label: "1" ## trying to make this the psi(3770)
     mass:
@@ -290,28 +293,28 @@ non_resonant:
     [0., 0., 0., 0., 0., 0., 0., 0.],
     [0., 0., 0., 0., 0., 0., 0., 0., 0.],
     [0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],]
-  limits_lo:
-    [["FIXED"],
-    ["FIXED",  "FIXED"],
-    ["FIXED",  "FIXED", "FIXED"],
-    ["FIXED",  "FIXED", "FIXED", "FIXED"],
-    ["FIXED",  "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED",  "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],]
   limits_hi:
     [["FIXED"],
-    ["FIXED",  "FIXED"],
-    ["FIXED",  "FIXED", "FIXED"],
-    ["FIXED",  "FIXED", "FIXED", "FIXED"],
-    ["FIXED",  "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED",  "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-    ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],]
+    ["FIXED",  "FIXED"], ## no psi eff bkg
+    [0.8,"FIXED",  "FIXED"],
+    [0.8,"FIXED",  "FIXED", "FIXED"],
+    [0.8,"FIXED",  "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],]
+  limits_lo:
+    [["FIXED"],
+    [-0.8, "FIXED"],
+    [-0.8,"FIXED",  "FIXED"],
+    [-0.8,"FIXED",  "FIXED", "FIXED"],
+    [-0.8,"FIXED",  "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],]
 
 
 ## - for no bkg terms use:
@@ -327,12 +330,12 @@ non_resonant:
 # ["FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],]
 ## - for ee bkg terms only use:
 # [["FIXED"],
-# [4.,  "FIXED"],
-# [4., "FIXED",  "FIXED"],
-# [4., "FIXED",  "FIXED", "FIXED"],
-# [4., "FIXED",  "FIXED", "FIXED", "FIXED"],
-# [4., "FIXED",  "FIXED", "FIXED", "FIXED", "FIXED"],
-# [4., "FIXED",  "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-# [4., "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-# [4., "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
-# [4., "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],]
+# [0.8, "FIXED"],
+# [0.8,"FIXED",  "FIXED"],
+# [0.8,"FIXED",  "FIXED", "FIXED"],
+# [0.8,"FIXED",  "FIXED", "FIXED", "FIXED"],
+# [0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED"],
+# [0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+# [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+# [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+# [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],]
