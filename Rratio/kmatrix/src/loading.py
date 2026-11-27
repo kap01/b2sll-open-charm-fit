@@ -5,7 +5,7 @@ from os import makedirs, listdir
 from os.path import exists
 
 USER_PATH = "/users/sd22284/b2sll_open_charm/repo/Rratio/"
-
+RUNNING_PATH = "/users/sd22284/b2sll_open_charm/running/"
 
 class ChannelSetup:
     """Everything the physics functions need to know about the channels.
@@ -327,6 +327,7 @@ def load_fit_conditions(path):
     in_channels = False
     channels = []
     resonances = []
+    start_values = {}
 
     with open(path, 'r') as infile:
         for raw in infile:
@@ -371,7 +372,13 @@ def load_fit_conditions(path):
                 value_part = line.split(":", 1)[1].strip()
                 n_val = int(value_part.split("(")[0].strip())
                 conditions["resonances"] = n_val
+            elif "start=" in line and "limits=" in line:
+                # format (free params only, fixed ones have ------fixed------ instead of limits):
+                # "   g_1_ee         start=  +0.3412   limits=( +0.000,  +2.000)"
+                name = line.split()[0]
+                start_values[name] = float(line.split("start=", 1)[1].split()[0])
 
     conditions["channels"] = channels
+    conditions["start_values"] = start_values
 
     return conditions

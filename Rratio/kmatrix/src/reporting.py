@@ -3,6 +3,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
+from os import devnull
+import sys
 
 ## suppress warnings about the complex numbers as we have to drop the complex
 ## property to plot them
@@ -26,6 +28,11 @@ plt.rcParams.update(mpl_presets)
 
 colourList = ["mediumvioletred", "#FF3EB7", "orchid", "whitesmoke", "#8AD291", "limegreen", "#36742D"]
 my_cmap = LinearSegmentedColormap.from_list('my_cmap', colourList)
+
+def quietMode():
+    sys.stdout = open(devnull, 'w')
+def loudMode():
+    sys.stdout = sys.__stdout__
 
 ###### ------- FITTING ------- #######
 dict_fit_status = {
@@ -136,7 +143,7 @@ def report(m, fit_status, param_spec, data, out_txt=None):
         print(f"\033[1;93m[REPORT INFO]\033[0m fit result saved to {out_txt}")
 
 
-def make_plot(m, param_spec, setup, data, config, out_pdf=None):
+def make_plot(m, param_spec, setup, config, out_pdf=None):
     plot_cfg = config["plotting"]
     plot_lo, plot_hi = plot_cfg["limits"]["low"], plot_cfg["limits"]["high"]
 
@@ -191,18 +198,16 @@ def make_plot(m, param_spec, setup, data, config, out_pdf=None):
         this_x, this_y, this_eyl, this_eyh = x[this_idx], y[this_idx], eyl[this_idx], eyh[this_idx]
         ax.errorbar(this_x, this_y, yerr=[this_eyl, this_eyh], fmt=markers[int(this_id)], ms=4, color=datacolours[int(this_id)],
                     elinewidth=0.8, capsize=1.5, zorder=50, label="data ({source})".format(source=this_sourcetex))
+   
+    ## plot the fit limit
+    ax.axvline(config["fit"]["fit_range"]["low"], color='black', lw=1.2, ls='dotted', label='fit limit')
 
     ##  - plot the model
-    ## (split grid up into inside and outside the fit range)
-    fit_lo, fit_hi = config["fit"]["fit_range"]["low"], config["fit"]["fit_range"]["high"]
     mask_low, mask_mid, mask_hi = grid<fit_lo, (grid>=fit_lo) & (grid<=fit_hi), grid>fit_hi
-    ax.plot(grid, Rbg, "-.", color="mediumorchid", lw=1.3,
-            label=r"non-resonant contribution")
+    ax.plot(grid, Rbg, "-.", color="mediumorchid", lw=1.3,label=r"non-resonant contribution")
     ax.plot(grid, Rres, "--", color="mediumpurple", lw=1.3, label=r"resonant contribution")
     ax.plot(grid, [baseline]*len(grid), ":", color="mediumvioletred", lw=1.2, label="light-quark baseline")
-    ax.plot(grid[mask_mid], Rtot[mask_mid], "-", color="deeppink", lw=2.1, zorder=60, label=r"Fit result")
-    ax.plot(grid[mask_low], Rtot[mask_low], "-", color="deeppink", alpha=0.5, lw=2.1, zorder=60)
-    ax.plot(grid[mask_hi], Rtot[mask_hi], "-", color="deeppink", alpha=0.5, lw=2.1, zorder=60)
+    ax.plot(grid, Rtot, "-", color="deeppink", lw=2.1, zorder=60, label=r"Fit result")
 
     ax.set_xlim(plot_lo, plot_hi)
     ymin, ymax = ax.get_ylim()
@@ -239,7 +244,6 @@ def make_plot(m, param_spec, setup, data, config, out_pdf=None):
                 print(f"\033[1;93m[REPORT INFO]\033[0m resonance {name} with {val} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
             else:
                 ax.axvline(val, color="yellowgreen", ls="--", lw=0.8, zorder=zorder)
-                # ax.text(val, ax.get_ylim()[1] * 0.995, "$"+name+"$", ha="right", va='top', fontsize=11, color="yellowgreen")
                 ax.text(
                     val, ax.get_ylim()[1] * 0.99,"$"+name+"$", 
                     ha="center", va="top", fontsize=11, color="yellowgreen",
@@ -461,3 +465,18 @@ def save_lookup_table(cm_vals, s_vals, out_txt=None):
         return None
     else:
         return save_info
+
+
+## ---- create subplot structure to print on multiple pages ---- ##
+## (copied from another project)
+def multipage_plot_layout(n, minCols=4, minRows=5):
+    listOfPages = []
+    while n>0:
+        if len(listOfPages) == 0:
+            nCols = min(n, minCols)
+        else:
+            nCols = 4
+        nRows = min(int(np.ceil(n/nCols)), minRows)
+        listOfPages.append( {'nCols':nCols, 'nRows':nRows} )
+        n -= nCols*nRows
+    return listOfPages

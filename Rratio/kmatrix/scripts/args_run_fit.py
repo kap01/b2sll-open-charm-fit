@@ -71,7 +71,7 @@ if __name__ == "__main__":
     save_conditions(param_spec, setup,  config['fit']['fit_range'], out_txt=f"{outfolder}/fit_conditions.txt")
     report(best, fitter.status, param_spec, data, out_txt=f"{outfolder}/fit_result.txt")
     limit_warning(best, param_spec) ## after the above function as report is a big chunk of text in the terminal
-    make_plot(best, param_spec, setup, data, config, out_pdf=f"{outfolder}/fit_result.pdf")
+    make_plot(best, param_spec, setup, config, out_pdf=f"{outfolder}/fit_result.pdf")
     couplings_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{outfolder}/couplings.pdf")
     nonresonant_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{outfolder}/nonresonant.pdf")
     plot_covariance(best, param_spec, out_pdf=f"{outfolder}/correlations.pdf")
