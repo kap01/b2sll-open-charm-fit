@@ -203,7 +203,6 @@ def make_plot(m, param_spec, setup, config, out_pdf=None):
     ax.axvline(config["fit"]["fit_range"]["low"], color='black', lw=1.2, ls='dotted', label='fit limit')
 
     ##  - plot the model
-    mask_low, mask_mid, mask_hi = grid<fit_lo, (grid>=fit_lo) & (grid<=fit_hi), grid>fit_hi
     ax.plot(grid, Rbg, "-.", color="mediumorchid", lw=1.3,label=r"non-resonant contribution")
     ax.plot(grid, Rres, "--", color="mediumpurple", lw=1.3, label=r"resonant contribution")
     ax.plot(grid, [baseline]*len(grid), ":", color="mediumvioletred", lw=1.2, label="light-quark baseline")
