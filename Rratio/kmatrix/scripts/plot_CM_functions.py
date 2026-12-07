@@ -17,7 +17,7 @@ from loading import load_config, build_channel_setup, build_cm_filename, validat
 
 if __name__ == "__main__":
 
-    CONFIG_FILE = USER_PATH + "kmatrix/config/temp_redo_Pwaves.yml"
+    CONFIG_FILE = USER_PATH + "kmatrix/config/dev_exclusive_fit.yml"
 
     config = load_config(CONFIG_FILE)
 
@@ -34,10 +34,11 @@ if __name__ == "__main__":
         print(e)
         sys.exit(1)
 
-    ## s-axis from plotting limits in config:
+    ## s-axis from min/max of the plotting limits in config:
     plot_limits = config["plotting"]["limits"]
-    s_min = plot_limits["low"] ## ** 2
-    s_max = plot_limits["high"] ## ** 2
+    all_ranges = [plot_limits["inclusive"]] + list((plot_limits.get("exclusive") or {}).values())
+    s_min = min(r["low"] for r in all_ranges)
+    s_max = max(r["high"] for r in all_ranges)
     sqrts_vals = np.linspace(s_min, s_max, 500)
     s_vals = sqrts_vals**2
     i_max = np.argmax(s_vals) ## find max s-value not in penalty to print out later

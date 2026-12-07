@@ -12,7 +12,7 @@ import warnings
 warnings.filterwarnings('ignore', category=np.exceptions.ComplexWarning)
 
 from chew_mandelstams import s_threshold
-from physics import R_model, R_model_separated, precompute_kinematics
+from physics import R_model_separated, sigma_model_separated, precompute_kinematics
 from loading import load_data, USER_PATH
 
 mytrapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
@@ -77,7 +77,16 @@ def save_conditions(param_spec, setup, limits, out_txt=None):
     lines.append(f"   Number of resonances      : {len(param_spec.res_mass_idx)}")
     lines.append(f"   Number of coupling groups : {len(set(setup.groups))}")
     lines.append(f"   z0 value (q0 value)       : {setup.z0} ({1/setup.z0:.4f})")
-    lines.append(f"   Fit range                 : {limits['low']} - {limits['high']}")
+    lines.append("")
+
+    lines.append("-- data fitted --")
+    if "inclusive" in limits:
+        lines.append(f"   inclusive    : {limits['inclusive']['low']} - {limits['inclusive']['high']}")
+    for i, name in enumerate(setup.names):
+        if setup.exclusive_idxs[i] is not None:
+            rng = limits.get("exclusive", {}).get(name)
+            rng_str = f"{rng['low']} - {rng['high']}" 
+            lines.append(f"   {name:12s} : {rng_str}")
     lines.append("")
 
     lines.append("-- channels --")
@@ -117,14 +126,17 @@ def save_conditions(param_spec, setup, limits, out_txt=None):
     else:
         print(text)
 
-def report(m, fit_status, param_spec, data, out_txt=None):
-    x = data[0]
-    ndf = len(x) - m.nfit
+def report(m, fit_status, param_spec, inc_data, exc_data, out_txt=None):
+    len_x = len(inc_data[0]) if inc_data is not None else 0
+    for name, data in (exc_data.items() or {}):
+        len_x += len(data[0]) or 0
+
+    ndf = len_x - m.nfit
     lines = [
         "=" * 66,
         f" Fit status   : {fit_status}    - {dict_fit_status[fit_status]}",
         f" chi2         : {m.fval:.2f}",
-        f" ndf          : {ndf}   (N = {len(x)}, free params = {m.nfit})",
+        f" ndf          : {ndf}   (N = {len_x}, free params = {m.nfit})",
         f" chi2 / ndf   : {m.fval/ndf:.3f}",
         "-" * 66,
     ]
@@ -143,13 +155,36 @@ def report(m, fit_status, param_spec, data, out_txt=None):
         print(f"\033[1;93m[REPORT INFO]\033[0m fit result saved to {out_txt}")
 
 
-def make_plot(m, param_spec, setup, config, out_pdf=None):
-    plot_cfg = config["plotting"]
+def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None):
+    ## function for extracting the mode / channel
+    def _select_mode(block):  ## pick this mode's (and channel's) entry from a split config block
+        return block[mode] if mode == "inclusive" else block[mode][name]
+
+    ## extract a minimal config for the mode / channel:
+    name = setup.names[channel_idx] if channel_idx is not None else None
+    plot_cfg = {}
+    for key, value in config["plotting"].items():
+        if isinstance(value, dict) and mode in value:   ## split by mode, e.g. limits, source_tex and see if in/exclusive is a key
+            plot_cfg[key] = _select_mode(value)
+        else:                                            ## not split, e.g. group_tex
+            plot_cfg[key] = value
+
+    ## set up a lambda for calling the correct model:
+    par = np.array([m.values[name] for name in param_spec.names])
+    bare_masses, g, c, baseline = param_spec.unpack(par)
+    if mode == "inclusive":
+        model = lambda kin: R_model_separated(bare_masses, g, c, baseline, kin, setup)
+    else:
+        model = lambda kin: sigma_model_separated(channel_idx, bare_masses, g, c, kin, setup)
+
+    ## fit limits variables for ease
     plot_lo, plot_hi = plot_cfg["limits"]["low"], plot_cfg["limits"]["high"]
 
     ## - prepare data
-    ## load the data:
-    x_all, y_all, eyl_all, eyh_all, ids = load_data([USER_PATH+p for p in config["paths"]["data_path"]], plot_cfg['limits'], return_id=True) ##data
+    ## find the path
+    data_paths = _select_mode(config["paths"]["data_path"])
+    ## load the data
+    x_all, y_all, eyl_all, eyh_all, ids = load_data([USER_PATH+p for p in data_paths], plot_cfg['limits'], return_id=True) ##data
     ## sort in terms of sqrt s value
     sorted_idx = np.argsort(x_all)
     ## shuffle all the data to be in sorted order
@@ -164,20 +199,17 @@ def make_plot(m, param_spec, setup, config, out_pdf=None):
     ## for later see how many of the data sources this leaves:
     unique_ids = list(set(ids))
 
-    ##  - prepare the parameters
-    par = np.array([m.values[name] for name in param_spec.names])
-    bare_masses, g, c, baseline = param_spec.unpack(par)
-
     ## - calculate model value smoothly across plot range
     grid = np.linspace(plot_lo - 0.05, plot_hi + 0.05, 5000)
     kinematics = precompute_kinematics(grid, setup)
-    Rtot, Rres, Rbg = R_model_separated(bare_masses, g, c, baseline, kinematics, setup)
-    Rtot, Rres, Rbg = Rtot.real, Rres.real, Rbg.real
+
+    Rtot, Rres, Rbg = model(kinematics)               ## still calling Rxxx for minimal code changes
+    Rtot, Rres, Rbg = Rtot.real, Rres.real, Rbg.real   ## drop the im parts just in case
 
     ##  - calculate pull distribution
     ## calculate model value at each datapoint for pulls
     kinematics_atData = precompute_kinematics(x, setup)
-    Rtot_atData = R_model(bare_masses, g, c, baseline, kinematics_atData, setup)
+    Rtot_atData = model(kinematics_atData)[0].real           ## total only, for the pulls
     ## choose the right sigma
     pull_sigma = np.where(Rtot_atData >= y, eyh, eyl)
     pulls = (Rtot_atData - y) / pull_sigma
@@ -200,12 +232,14 @@ def make_plot(m, param_spec, setup, config, out_pdf=None):
                     elinewidth=0.8, capsize=1.5, zorder=50, label="data ({source})".format(source=this_sourcetex))
    
     ## plot the fit limit
-    ax.axvline(config["fit"]["fit_range"]["low"], color='black', lw=1.2, ls='dotted', label='fit limit')
+    # ax.axvline(config["fit"]["fit_range"]["low"], color='black', lw=1.2, ls='dotted', label='fit limit')
 
     ##  - plot the model
     ax.plot(grid, Rbg, "-.", color="mediumorchid", lw=1.3,label=r"non-resonant contribution")
     ax.plot(grid, Rres, "--", color="mediumpurple", lw=1.3, label=r"resonant contribution")
-    ax.plot(grid, [baseline]*len(grid), ":", color="mediumvioletred", lw=1.2, label="light-quark baseline")
+    plot_baseline = baseline if mode is "inclusive" else 0.
+    leg_baseline  = "light-quark baseline" if mode is "inclusive" else None
+    ax.plot(grid, [plot_baseline]*len(grid), ":", color="mediumvioletred", lw=1.2, label=leg_baseline)
     ax.plot(grid, Rtot, "-", color="deeppink", lw=2.1, zorder=60, label=r"Fit result")
 
     ax.set_xlim(plot_lo, plot_hi)
@@ -215,9 +249,10 @@ def make_plot(m, param_spec, setup, config, out_pdf=None):
     ax.set_ylim(ymin, ymax)
     # ax.set_ylim(1.85, 5.4) ## to match prev code
 
+    channel_idxs = [channel_idx] if channel_idx is not None else setup.channel_idxs
     zorder=0
     first_loop=True
-    for i in setup.channel_idxs: ## don't know where the ee (i.e. non-o-c) channels are
+    for i in channel_idxs: ## don't know where the ee (i.e. non-o-c) channels are
         m_threshold = setup.masses[i] + setup.masses2[i]
         if (m_threshold<plot_lo) or (m_threshold>plot_hi):
             print(f"\033[1;93m[REPORT INFO]\033[0m channel {i} with threshold {m_threshold} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
@@ -250,10 +285,14 @@ def make_plot(m, param_spec, setup, config, out_pdf=None):
                 )
         zorder+=1
         
-
-    ax.set_ylabel(r"$R = \sigma_{\rm had}/\sigma_{\mu\mu}$")
-    ax.set_title(f"Coupled-channel K-matrix fit ({setup.N_ch} channels, "
-                    f"{len(param_spec.res_mass_idx)} resonances)")
+    if mode == "inclusive":
+        ax.set_ylabel(r"$R = \sigma_{\rm had}/\sigma_{\mu\mu}$")
+        ax.set_title(f"Coupled-channel K-matrix fit ({setup.N_ch} channels, "
+                        f"{len(param_spec.res_mass_idx)} resonances)")
+    elif mode == "exclusive":
+        ax.set_ylabel(r"$\sigma^{Born}(ee \to "+setup.tex[channel_idx].strip("$")+r")$ / nb")
+        ax.set_title(r"$ee \to "+setup.tex[channel_idx].strip("$")+r"$"+f" : coupled-channel K-matrix fit ({setup.N_ch} channels, "
+                        f"{len(param_spec.res_mass_idx)} resonances)")
     ax.legend(loc="upper right")
 
     # axis[1].bar(data_edges[:-1], pulls, width=0.8*data_widths, color=pull_colours,
@@ -263,15 +302,16 @@ def make_plot(m, param_spec, setup, config, out_pdf=None):
     axis[1].axhline(2., color='slategray', linewidth=0.75, zorder=-10, linestyle='--', alpha=0.5)
     axis[1].axhline(-2., color='slategray', linewidth=0.75, zorder=-10, linestyle='--', alpha=0.5)
     axis[1].set_ylim(-5, 5)
-    axis[1].set_ylabel(r"$(R^{fit} - R^{data}) / \sigma^{data}$")
+    axis[1].set_ylabel("(fit-data)/err")
     axis[1].set_xlim(plot_lo, plot_hi)
     axis[1].set_xlabel(r"$\sqrt{s}$  [GeV]", loc='right')
 
-    try:
-        fval_annotation = r"  $\chi^{2}$     : "+f"{m.fval:.2f}\n"+r"$\chi^{2}$/ndof :    "+f"{m.fval/(len(x_all) - m.nfit):.2f}"
-        axis[0].annotate(fval_annotation, (0.98,0.97), xycoords='axes fraction', va='top', ha='right', fontsize=13)
-    except TypeError:
-        print(f"\033[1;93m[REPORT WARNING]\033[0m Unable to find fit quality metrics from minuit object, omitting annotation")
+    #### - not updated for multiple modes, come back to later 01/12/2026
+    # try:
+    #     fval_annotation = r"  $\chi^{2}$     : "+f"{m.fval:.2f}\n"+r"$\chi^{2}$/ndof :    "+f"{m.fval/(len(x_all) - m.nfit):.2f}"
+    #     axis[0].annotate(fval_annotation, (0.98,0.97), xycoords='axes fraction', va='top', ha='right', fontsize=13)
+    # except TypeError:
+    #     print(f"\033[1;93m[REPORT WARNING]\033[0m Unable to find fit quality metrics from minuit object, omitting annotation")
 
     fig.subplots_adjust(left=0.08, right=0.98, top=0.94, bottom=0.08, hspace=0.06)
 

@@ -6,6 +6,8 @@ import numpy as np
 from chew_mandelstams import EPSILON, s_threshold, sqrt_func
 from loading import load_cm_vals, build_cm_filename
 
+hcsq_conversion = 3.894e5  # GeV^2 * nb, convert from natural units to nb for the cross sections
+
 ## ------------------------------------------------------------------ kinematics
 def Kallen_triangle_function(x, y, z):
     return x**2 + y**2 + z**2 - 2*x*y - 2*y*z - 2*z*x
@@ -193,10 +195,44 @@ def R_model_separated(bare_masses, g, c, baseline, kinematics, setup):
     p0 = setup.production_idx
     scaling = 3 * 137**2 / (16 * np.pi)
 
-    def to_R(M):
+    def _to_R(M):
         R = np.zeros_like(kinematics.sqrt_s)
         for j in setup.channel_idxs:
             R += (2*setup.oam[j]+1) * kinematics.rho[:, j] * np.abs(M[:, p0, j])**2
         return R * scaling + baseline
 
-    return to_R(M_total), to_R(M_res), to_R(M_bkg)
+    return _to_R(M_total), _to_R(M_res), _to_R(M_bkg)
+
+
+## ------------------------------------------------------------------ sigma model
+def sigma_model(channel_idx, bare_masses, g, c, kinematics, setup):
+    """Return the born cross section model for a given channel with index
+    channel_idx, general to any channel. Normalisation + notation should
+    be consistent with the R_model. Includes converstion to nb units.
+    """
+    p0 = setup.production_idx
+    M = M_matrix(bare_masses, g, c, setup, kinematics)
+    sigma_res = ( 1/(16*np.pi*kinematics.s)
+                  * (2*setup.oam[channel_idx]+1)/4
+                  * (kinematics.rho[:, channel_idx] / kinematics.rho[:, p0])
+                  * np.abs(M[:, p0, channel_idx]) ** 2
+                )
+    return sigma_res*hcsq_conversion
+
+def sigma_model_separated(channel_idx, bare_masses, g, c, kinematics, setup):
+    """Return the born cross section model for a given channel with index
+    channel_idx, general to any channel. Normalisation + notation should
+    be consistent with the R_model. Includes converstion to nb units.
+    """
+    p0 = setup.production_idx
+    M_total  = M_matrix(bare_masses, g, c,                        setup, kinematics)
+    M_res    = M_matrix(bare_masses, g, np.zeros_like(c),         setup, kinematics)
+    M_bkg    = M_matrix(np.ones_like(bare_masses), np.zeros_like(g), c, setup, kinematics) ## note ones to avoid bad pole behaviour
+
+    def _to_sigma(M):
+        return ( 1/(16*np.pi*kinematics.s)
+                    * (2*setup.oam[channel_idx]+1)/4
+                    * (kinematics.rho[:, channel_idx] / kinematics.rho[:, p0])
+                    * np.abs(M[:, p0, channel_idx]) ** 2
+                    ) * hcsq_conversion
+    return _to_sigma(M_total), _to_sigma(M_res), _to_sigma(M_bkg)

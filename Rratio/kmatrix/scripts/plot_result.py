@@ -11,9 +11,9 @@ from fitting   import build_parameter_spec, KMatrixFit
 from reporting import *
 
 if __name__ == "__main__":
-    today = "2026_11_09" ## "2026_11_12" ## set to the day you did the fit
-    today_out = "2026_11_12" ## "2026_11_12" ## set to the day you want to save this new plot in
-    CONFIG_FILE = USER_PATH + "kmatrix/config/job_configs/change_background.yml"
+    today = "2026_12_01" ## "2026_11_12" ## set to the day you did the fit
+    today_out = "2026_12_01" ## "2026_11_12" ## set to the day you want to save this new plot in
+    CONFIG_FILE = USER_PATH + "kmatrix/config/dev_exclusive_fit.yml"
 
     config = load_config(CONFIG_FILE)
     try:
@@ -22,64 +22,81 @@ if __name__ == "__main__":
         print(e)
         raise SystemExit(1) from None ## will still make noisy printout if in interactive mode (python -i run_fit.py)
 
+    outfolder = config["paths"]["save_path"]
 
-    ## load the data
-    rootfiles = [USER_PATH+p for p in config["paths"]["data_path"]]
-    data = load_data(rootfiles, config['fit']['fit_range'], return_id=False)
+    conditions = load_fit_conditions(f"{today}/{outfolder}/fit_conditions.txt")
+    ## overwrite each thing from fit_coniditions into the config dict, if there is a mismatch, raise an error
+    try:
+        config["constants"]["z0"] = conditions["constants"]["z0"]
+        config["fit"]["fit_range"] = conditions["fit"]["fit_range"] ## now nested inclusive/exclusive
+        for i, c in enumerate(conditions["channels"]):
+            for k in ("name", "mass", "oam", "coupling_group"):
+                config["channels"][i][k] = conditions["channels"][i][k]
+    except:
+        raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in config and conditions dict structure, check channels, z0 and fit range.\n")
 
-    for p in ["DD_psi_no_bkg"]: ## ["DD_full"]: ## ["max_psi2S", "DD_psi_no_bkg", "min_psi_no_bkg"]:
-        for l in ["limits_high", "limits_mid", "limits_low"]: ## ["jitter_39", "jitter_96", "jitter_120"]:
+    setup = build_channel_setup(config)
+    param_spec = build_parameter_spec(config, setup)
+    ## check resonances number is correct
+    if conditions["resonances"] != param_spec.n_res:
+        raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in number of resonances from results file and config.\n")
 
-            outfolder = f"{p}/{l}" ## config["paths"]["save_path"]
+    ## load the data - after the conditions, so the fit ranges match those used in the fit
+    inclusive_datafiles = config["paths"]["data_path"].get("inclusive") or []
+    exclusive_datafiles = {name: paths for name, paths in (config["paths"]["data_path"].get("exclusive") or {}).items() if paths}
+    if len(inclusive_datafiles) > 0:
+        try:
+            inclusive_datafiles_full = [USER_PATH+p for p in inclusive_datafiles]
+            inc_data = load_data(inclusive_datafiles_full, config['fit']['fit_range']['inclusive'], return_id=False)
+        except ValueError as e:
+            print(e)
+            raise SystemExit(1)
+    else:
+        inc_data = None
+    if len(exclusive_datafiles) > 0:
+        exc_data = {}
+        try:
+            for name in exclusive_datafiles.keys():
+                i_channel = setup.names.index(name)
+                exclusive_datafiles_full = [USER_PATH+p for p in exclusive_datafiles[name]]
+                fit_range = config['fit']['fit_range']['exclusive'][name]
+                exc_data[i_channel] = load_data(exclusive_datafiles_full, fit_range, return_id=False)
+        except ValueError as e:
+            print(e)
+            raise SystemExit(1)
+    else:
+        exc_data = None
 
-            conditions = load_fit_conditions(f"{today}/{outfolder}/fit_conditions.txt")
-            ## overwrite each thing from fit_coniditions into the config dict, if there is a mismatch, raise an error
-            try:
-                config["constants"]["z0"] = conditions["constants"]["z0"]
-                config["fit"]["fit_range"] = conditions["fit"]["fit_range"]
-                for i, c in enumerate(conditions["channels"]):
-                    for k in ("name", "mass", "oam", "coupling_group"):
-                        config["channels"][i][k] = conditions["channels"][i][k]
-            except:
-                raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in config and conditions dict structure, check channels, z0 and fit range.\n")
+    makedirs(today_out+'/'+outfolder, exist_ok=True)
 
-            setup = build_channel_setup(config)
-            param_spec = build_parameter_spec(config, setup)
-            
-            ## check resonances number is correct
-            if conditions["resonances"] != param_spec.n_res:
-                raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in number of resonances from results file and config.\n")
+    ## setup fitter
+    fit_cfg = config.get("fit", {})
+    fitter = KMatrixFit(inc_data, exc_data, param_spec, setup)
 
+    ## load the fit! 
+    result_dict = load_fit_result(f"{today}/{outfolder}/fit_result.txt")
+    best = fitter.new_minuit()     ## when fitting best is the minuit object returned by running the fit
+    ## check same parameters in results dict and param spec:
+    if list(result_dict["values"].keys()) != list(best.parameters):
+        raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in parameters from results file and config.\n")
 
+    for name, val in result_dict["values"].items():
+        best.values[name] = val
+    for name, err in result_dict["errors"].items():
+        if err is not None:
+            best.errors[name] = err
 
-            makedirs(today_out+'/summary_plots3/different_psi/', exist_ok=True)
+    ## what is the biggest coupling to set the scale in a minute?
+    par = [best.values[name] for name in param_spec.names]
+    bare_masses, g, c, baseline = param_spec.unpack(par)
+    max_coupling = max(np.nanmax(abs(g)), np.nanmax(abs(c)))
 
-            ## setup fitter
-            fit_cfg = config.get("fit", {})
-            fitter = KMatrixFit(data, param_spec, setup)
-
-
-            ## load the fit! 
-            result_dict = load_fit_result(f"{today}/{outfolder}/fit_result.txt")
-            best = fitter.new_minuit()     ## when fitting best is the minuit object returned by running the fit
-            
-            ## check same parameters in results dict and param spec:
-            if list(result_dict["values"].keys()) != list(best.parameters):
-                raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in parameters from results file and config.\n")
-
-            for name, val in result_dict["values"].items():
-                best.values[name] = val
-            for name, err in result_dict["errors"].items():
-                if err is not None:
-                    best.errors[name] = err
-
-            ## what is the biggest coupling to set the scale in a minute?
-            par = [best.values[name] for name in param_spec.names]
-            bare_masses, g, c, baseline = param_spec.unpack(par)
-            max_coupling = max(np.nanmax(abs(g)), np.nanmax(abs(c)))
-
-            ## save output                       
-            make_plot(best, param_spec, setup, config, out_pdf=f"{today_out}/summary_plots3/different_psi/fit_result_{l}.pdf")
-            # couplings_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{today}/{outfolder}/redo_fits/couplings.pdf")
-            # nonresonant_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{today}/{outfolder}/redo_fits/nonresonant.pdf")
-            # plot_covariance(best, param_spec, out_pdf=f"{today}/{outfolder}/correlations.pdf")
+    ## save output                       
+    if inc_data is not None:
+        make_plot(best, param_spec, setup, config, mode="inclusive", out_pdf=f"{today_out}/{outfolder}/fit_result_replot_inclusive.pdf")
+    if exc_data is not None:
+        for i_channel in exc_data.keys():
+            make_plot(best, param_spec, setup, config, mode="exclusive", channel_idx=i_channel, out_pdf=f"{today_out}/{outfolder}/fit_result_replot_exclusive_{setup.names[i_channel]}.pdf")
+    # couplings_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{today}/{outfolder}/redo_fits/couplings.pdf")
+    # nonresonant_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{today}/{outfolder}/redo_fits/nonresonant.pdf")
+    # plot_covariance(best, param_spec, out_pdf=f"{today}/{outfolder}/correlations.pdf")

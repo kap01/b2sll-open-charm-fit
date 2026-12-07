@@ -6,6 +6,8 @@ from os.path import exists
 
 USER_PATH = "/users/sd22284/b2sll_open_charm/repo/Rratio/"
 RUNNING_PATH = "/users/sd22284/b2sll_open_charm/running/"
+DEFAULT_FIT_RANGE = {"low":0., "high":100.}
+## -------------------------------------------------------- CONFIG AND CHANNELS SETUP
 
 class ChannelSetup:
     """Everything the physics functions need to know about the channels.
@@ -16,11 +18,12 @@ class ChannelSetup:
     any field raises AttributeError, so a physics function can't silently
     mutate shared setup state that every other caller also depends on."""
 
-    _fields = ("names", "masses", "oam", "groups", "tex", "production_idx",
-               "channel_idxs", "group_idxs", "groups_set", "z0", "penalty", "latest_CMs")
+    _fields = ("names", "masses", "masses2", "oam", "groups", "tex", "production_idx",
+            "channel_idxs", "group_idxs", "exclusive_idxs", "groups_set", "z0",
+            "penalty", "latest_CMs")
 
     def __init__(self, names, masses, masses2, oam, groups, tex, production_idx,
-                 channel_idxs, group_idxs, groups_set, z0, penalty, latest_CMs):
+                 channel_idxs, group_idxs, exclusive_idxs, groups_set, z0, penalty, latest_CMs):
         self.__dict__["names"] = names                         # channel names, index-aligned; for reporting/plotting only
         self.__dict__["masses"] = masses                       # (N_ch,) threshold mass of one leg of each channel - this first particle
         self.__dict__["masses2"] = masses2                     # (N_ch,) threshold mass of one leg of each channel - the second particle
@@ -30,7 +33,8 @@ class ChannelSetup:
         self.__dict__["production_idx"] = production_idx       # index of the channel the photon couples to
         self.__dict__["channel_idxs"] = channel_idxs           # indices of channels summed over in R
         self.__dict__["group_idxs"] = group_idxs               # indices of the group each channel uses, i.e. index version of groups
-        self.__dict__["groups_set"] = groups_set                 # set of .groups, order preserved, matches index in group_idx
+        self.__dict__["exclusive_idxs"] = exclusive_idxs       # indices of the exclusive data matching the channel, None if there is no excl. data
+        self.__dict__["groups_set"] = groups_set               # set of .groups, order preserved, matches index in group_idx
         self.__dict__["z0"] = z0                               # Blatt-Weisskopf radius parameter
         self.__dict__["penalty"] = penalty                     # Constants for the penalty term
         self.__dict__["latest_CMs"] = latest_CMs               # Store CM path here so can be used with build_CM_filename
@@ -83,20 +87,32 @@ def validate_config(config):
     channels_cfg = config["channels"]
     resonances_cfg = config["resonances"]
     non_resonant_cfg = config["non_resonant"]
+
+    ## ---------------------------------------------------------------- channels
     ## check at least 2 channels
     if len(channels_cfg) < 2:
         raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m need at least two channels (one production, one open-charm)")
 
-    ## check only 1 production channel
+    ## check only 1 production channel - may remove for adding P-vector capacity
     n_production = sum(1 for c in channels_cfg if c.get("role", None) == "production")
     if n_production != 1:
         raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m exactly one channel must have role: production (found {n_production})")
+    
+    ## check channel names are unique, exclusive data is matched to channels by name
+    channel_names = [c.get("name", None) for c in channels_cfg]
+    if None in channel_names:
+        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m every channel needs a name")
+    duplicates = sorted({n for n in channel_names if channel_names.count(n) > 1})
+    if duplicates:
+        raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m channel names must be unique, found duplicates: {duplicates}")
+
 
     ## check coupling group specified for all non-prodution channels
     for c in channels_cfg:
         if c.get("role") != "production" and "coupling_group" not in c:
             raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m channel '{c.get('name', '?')}' needs a coupling_group")
 
+    ## ---------------------------------------------------------------- (non) resonances
     ## check at least one resonances
     if len(resonances_cfg) < 1:
         raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m need at least one resonance")
@@ -131,15 +147,34 @@ def validate_config(config):
             if len(row) != this_len:
                 raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m Malformed non_resonant {key} matrix, number of columns =/= number of coupling groups")
 
+    ## ---------------------------------------------------------------- data
+    ## check data paths correct format
+    cfg_data_path = config["paths"].get("data_path", None)
+    if not isinstance(cfg_data_path, dict):
+        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path must be a dict with keys 'inclusive' and/or 'exclusive' ")
+    cfg_inclusive_path = cfg_data_path.get("inclusive", None) or []
+    if not isinstance(cfg_inclusive_path, list):
+        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.inclusive must be a list of files or empty")
+    cfg_exclusive_path = cfg_data_path.get("exclusive", None) or {}
+    if not isinstance(cfg_exclusive_path, dict):
+        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.exclusive must be a dict with keys of the channel or empty")
+    ## check at least one data path
+    has_inclusive = len(cfg_inclusive_path) > 0
+    has_exclusive = any(paths for paths in cfg_exclusive_path.values())
+    if not (has_inclusive or has_exclusive):
+        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m No data paths found")
+    elif not has_inclusive:
+        print(f"\033[1;93m[LOAD INFO]\033[0m No inclusive datafiles found in config")
+    elif not has_exclusive:
+        print(f"\033[1;93m[LOAD INFO]\033[0m No exclusive datafiles found in config")
 
-
-    ## check fit range specified
-    if config['fit'].get('fit_range', None) == None:
-        print("[CONFIG WARNING] no fit limits set, using range 0-10 to encompass all expected data points")
-        config['fit']['fit_range'] = {}
-        config['fit']['fit_range']['low'] = 0.
-        config['fit']['fit_range']['high'] = 10.
-    
+    ## check the exclusive paths keys correspond to real channels
+    for name, paths in cfg_exclusive_path.items():
+        ## check every exclusive key is an open-charm channel listed in channels
+        if name not in channel_names:
+            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m exclusive data '{name}' does not match any channel name")
+        if paths is not None and not isinstance(paths, list):
+            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.exclusive.{name} must be a list of files or empty")
 
     print("\033[1;93m[CONFIG INFO]\033[0m passed validation")
     print("=" * 64)
@@ -174,7 +209,15 @@ def build_channel_setup(config):
     for g in groups:
         group_idxs.append(groups_set.index(g))
 
+    ## find who is fitting to an exclusive mode
+    ## (if all None that's fine, recall you pass an empty list / dict for inc / exc data and the fitter
+    ## decides from this who is present for fitting)
+    exclusive_cfg = config["paths"]["data_path"].get("exclusive", None) or {}
+    exclusive_keys = [name for name, paths in exclusive_cfg.items() if paths]
+    exclusive_idxs = tuple(exclusive_keys.index(n) if n in exclusive_keys else None for n in names) ## names = of the channels
+
     constants = config.get("constants", {})
+    ## physics constants
     if "z0" in constants:
         z0 = constants["z0"]
     elif "q0" in constants:
@@ -182,7 +225,8 @@ def build_channel_setup(config):
     else:
         z0 = 3.0
 
-    penalty = {}
+    ## penalty term and default
+    penalty = {"s": 9.0, "R_max": 3.55, "R_err": 0.36} ## default penalty terms to be overwritten
     for c in constants:
         if "penalty_" in c:
             penalty[c.replace("penalty_", "")] = constants[c]
@@ -190,22 +234,57 @@ def build_channel_setup(config):
     latest_CMs = config["paths"]["CM_path"]
 
     return ChannelSetup(names=names, masses=masses, masses2=masses2, oam=oam, groups=groups, tex=tex, production_idx=production_idx,
-                        channel_idxs=channel_idxs, group_idxs=group_idxs, groups_set=groups_set, z0=z0, penalty=penalty, latest_CMs=latest_CMs)
+                        channel_idxs=channel_idxs, group_idxs=group_idxs, exclusive_idxs=exclusive_idxs, groups_set=groups_set, z0=z0, 
+                        penalty=penalty, latest_CMs=latest_CMs)
 
 
-def load_data(paths, fit_range, return_id=False):
+## -------------------------------------------------------- LOADING DATA FUNCTIONS
+def load_root_data(path, graph="R"):
+    """Raw (x, y, eyl, eyh) from a TGraphAsymmErrors in a single root file,
+    no sorting or cropping applied."""
+    g = uproot.open(path)[graph]
+    x   = np.asarray(g.values("x"), dtype=float)
+    y   = np.asarray(g.values("y"), dtype=float)
+    eyl = np.asarray(g.errors("low", "y"), dtype=float)
+    eyh = np.asarray(g.errors("high", "y"), dtype=float)
+    return x, y, eyl, eyh
+
+def load_csv_data(path, columns=("x", "y", "eyl", "eyh")):
+    """Raw (x, y, eyl, eyh) from a single csv file with a header row,
+    columns picked by name, no sorting or cropping applied."""
+    table = np.atleast_1d(np.genfromtxt(path, delimiter=",", names=True)) ## atleast_1d in case of a single row
+    x, y, eyl, eyh = (np.asarray(table[c], dtype=float) for c in columns)
+    return x, y, eyl, eyh
+
+DATA_LOADERS = {"root": load_root_data, "csv": load_csv_data}
+
+def process_data(x, y, eyl, eyh, fit_range=None):
+    """Sort the raw data in x, then keep only points with low < x < high."""
+    fit_range = fit_range or DEFAULT_FIT_RANGE
+    order = np.argsort(x, kind="stable")
+    x, y, eyl, eyh = x[order], y[order], eyl[order], eyh[order]
+    idx_lo = np.searchsorted(x, fit_range['low'], side='right')
+    idx_hi = np.searchsorted(x, fit_range['high'], side='left')
+    return x[idx_lo:idx_hi], y[idx_lo:idx_hi], eyl[idx_lo:idx_hi], eyh[idx_lo:idx_hi]
+
+def load_data(paths, fit_range=None, return_id=False):
+    """Load every file in paths with the loader matching its extension,
+    sort + crop each to fit_range, and concatenate. ids records the index
+    in paths that each point came from."""
+    fit_range = fit_range or DEFAULT_FIT_RANGE
     x, y, eyl, eyh, ids = np.array([]), np.array([]), np.array([]), np.array([]), np.array([])
     for idx, p in enumerate(paths):
-        g = uproot.open(p)["R"]
-        x_all = np.asarray(g.values("x"), dtype=float)
-        idx_lo = np.searchsorted(x_all, fit_range['low'], side='right')
-        idx_hi = np.searchsorted(x_all, fit_range['high'], side='left')
+        ext = p.split('.')[-1]
+        if ext not in DATA_LOADERS:
+            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m No loader for file type '{ext}' ({p}), "
+                             f"             expected one of {list(DATA_LOADERS)}")
+        try:
+            data = DATA_LOADERS[ext](p)
+        except:
+            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Couldn't load the datafile at: \n             {p}"
+                              "\ncheck file exists and is expected format")           
 
-        this_x  = x_all[idx_lo:idx_hi]
-        this_y  = np.asarray(g.values("y"), dtype=float)[idx_lo:idx_hi]
-        this_eyl = np.asarray(g.errors("low", "y"), dtype=float)[idx_lo:idx_hi]
-        this_eyh = np.asarray(g.errors("high", "y"), dtype=float)[idx_lo:idx_hi]
-
+        this_x, this_y, this_eyl, this_eyh = process_data(*data, fit_range)
         this_id = np.full_like(this_x, idx)
 
         x = np.hstack([x, this_x])
@@ -218,6 +297,9 @@ def load_data(paths, fit_range, return_id=False):
         return x, y, eyl, eyh
     else:
         return x, y, eyl, eyh, ids
+
+
+## -------------------------------------------------------- CHEW MANDELSTAMS
 
 def build_cm_filename(setup, channel_idx, user_path=USER_PATH):
     if "eff_psi" in setup.names[channel_idx]: ## hardcoding that eff_psi_2S and eff_psi_3770 use the same CM function
@@ -255,6 +337,7 @@ def load_cm_vals(setup, channel_idx, user_path=USER_PATH):
     ref_s = np.sqrt(lookup_table[1].real)
     return ref_s, lookup_table[0]
 
+## -------------------------------------------------------- LOAD SELF-PRODUCED FILES ABOUT FITS
 
 def load_fit_result(path):
     """Read a fit_result.txt written by reporting.report() and return a plain
@@ -325,6 +408,7 @@ def load_fit_conditions(path):
     """
     conditions = {}
     in_channels = False
+    in_data = False
     channels = []
     resonances = []
     start_values = {}
@@ -334,10 +418,14 @@ def load_fit_conditions(path):
             line = raw.strip()
 
             if line.startswith("-- channels --"): ## next loop will go through channels
-                in_channels = True
+                in_channels, in_data_fitted = True, False
                 continue
-            elif line.startswith("--") or line.startswith("="): ## next loop will stop going through channels
-                in_channels = False
+            elif line.startswith("-- data fitted --"): ## next loop will go through the fitted data
+                in_channels, in_data_fitted = False, True
+                conditions.setdefault("fit", {})["fit_range"] = {}
+                continue
+            elif line.startswith("--") or line.startswith("="): ## end of either section
+                in_channels, in_data_fitted = False, False
             elif in_channels and line:
                 # format: "[0] ee           mass=0.000511  L=0  group=ee       (production)"
                 line = line.split("]", 1)[1].strip()
@@ -355,14 +443,16 @@ def load_fit_conditions(path):
                     "oam":            int(tokens["L"]),
                     "coupling_group": tokens["group"].rstrip(","),
                 })
-            elif line.startswith("Fit range"):
-                # format: "   Fit range                 : 3.7 - 3.83"
-                value_part = line.split(":", 1)[1].strip()
-                lo_str, hi_str = value_part.split("-")
-                conditions.setdefault("fit", {})["fit_range"] = {
-                    "low":  float(lo_str.strip()),
-                    "high": float(hi_str.strip()),
-                }
+            elif in_data_fitted and line:
+                # format: "inclusive    : 3.69 - 4.85"  or  "D0D0bar      : 3.55 - 4.85"
+                name, value_part = (s.strip() for s in line.split(":", 1))
+                lo_str, hi_str = value_part.split(" - ")
+                rng = {"low": float(lo_str), "high": float(hi_str)}
+                fit_range = conditions["fit"]["fit_range"]
+                if name == "inclusive":
+                    fit_range["inclusive"] = rng
+                else:
+                    fit_range.setdefault("exclusive", {})[name] = rng
             elif line.startswith("z0 value"):
                 # format: "   z0 value (q0 value)       : 3.0 (0.3333)"
                 value_part = line.split(":", 1)[1].strip()
