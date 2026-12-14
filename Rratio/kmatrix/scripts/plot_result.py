@@ -11,9 +11,9 @@ from fitting   import build_parameter_spec, KMatrixFit
 from reporting import *
 
 if __name__ == "__main__":
-    today = "2026_12_01" ## "2026_11_12" ## set to the day you did the fit
-    today_out = "2026_12_01" ## "2026_11_12" ## set to the day you want to save this new plot in
-    CONFIG_FILE = USER_PATH + "kmatrix/config/dev_exclusive_fit.yml"
+    today = "2026_12_14" ## "2026_11_12" ## set to the day you did the fit
+    today_out = "2026_12_14" ## "2026_11_12" ## set to the day you want to save this new plot in
+    CONFIG_FILE = USER_PATH + "kmatrix/config/psi3770_only.yml"
 
     config = load_config(CONFIG_FILE)
     try:
@@ -70,7 +70,6 @@ if __name__ == "__main__":
     makedirs(today_out+'/'+outfolder, exist_ok=True)
 
     ## setup fitter
-    fit_cfg = config.get("fit", {})
     fitter = KMatrixFit(inc_data, exc_data, param_spec, setup)
 
     ## load the fit! 

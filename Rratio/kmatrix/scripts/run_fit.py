@@ -11,6 +11,7 @@ together in order: load config -> build channel setup + parameter spec
 
 from datetime import datetime
 from os import makedirs
+from time import time
 
 ## point to the src files 
 from pathlib import Path
@@ -23,7 +24,7 @@ from fitting   import build_parameter_spec, KMatrixFit
 from reporting import *
 
 if __name__ == "__main__":
-    CONFIG_FILE = USER_PATH + "kmatrix/config/dev_exclusive_fit.yml"
+    CONFIG_FILE = USER_PATH + "kmatrix/config/start_at_fit_96.yml"
 
     config = load_config(CONFIG_FILE)
     try:
@@ -42,6 +43,7 @@ if __name__ == "__main__":
 
     ## load the data - note structured to catch any generic error in loading the data
     ##                 and not run the fit, not just about the actual load of each file
+    nEvents = 0
     inclusive_datafiles = config["paths"]["data_path"].get("inclusive") or [] ## [USER_PATH+p for p in config["paths"]["data_path"].get("inclusive") or []]
     exclusive_datafiles = {name: paths for name, paths in (config["paths"]["data_path"].get("exclusive") or {}).items()  if paths} ##[[USER_PATH + p for p in paths] for paths in (config["paths"]["data_path"].get("exclusive") or {}).values()]
     if len(inclusive_datafiles) > 0:
@@ -49,6 +51,7 @@ if __name__ == "__main__":
             inclusive_datafiles_full = [USER_PATH+p for p in inclusive_datafiles]
             fr = config['fit'].get('fit_range', {}).get('inclusive', None)
             inc_data = load_data(inclusive_datafiles_full, config['fit']['fit_range']['inclusive'], return_id=False)
+            nEvents += len(inc_data[0])
         except ValueError as e:
             print(e)
             raise SystemExit(1)
@@ -60,19 +63,32 @@ if __name__ == "__main__":
             for name in exclusive_datafiles.keys(): ##(i_p, p), fr in zip(enumerate(exclusive_datafiles), config['fit']['fit_range']['exclusive'].values()):
                 i_channel = setup.names.index(name)
                 exclusive_datafiles_full =  [USER_PATH+p for p in exclusive_datafiles[name]]
-                fit_range = config['fit']['fit_range']['exclusive'][name]
+                fit_range = config['fit']['fit_range'].get('exclusive', {}).get(name, None)
                 this_data = load_data(exclusive_datafiles_full, fit_range, return_id=False)
                 exc_data[i_channel] = this_data
+                nEvents += len(this_data[0])
         except ValueError as e:
             print(e)
             raise SystemExit(1)
     else:
         exc_data = None
 
+    ## get the number of events
+    nEvents = len(inc_data[0]) if inc_data is not None else 0
+    for name, data in (exc_data.items() or {}):
+        nEvents += len(data[0]) or 0
 
     ## setup fitter
     fit_cfg = config.get("fit", {})
     fitter = KMatrixFit(inc_data, exc_data, param_spec, setup)
+
+    ## test the fit function
+    start = time()
+    start_vals = np.array(param_spec.start, dtype=float)
+    test_cost = fitter.cost(start_vals)
+    end = time()
+    print(f"\033[1;93m[FITTER INFO]\033[0m Took {(end-start):2f}ms to evaluated the cost function for start values to {nEvents} events with {len(start_vals)} parameters as:")
+    print(f"              {test_cost} (or {test_cost/(nEvents-len(start_vals)):.3f} per ndof)")
 
     ## run the fit!
     best = fitter.run(n_starts=fit_cfg.get("n_starts", 6),   ## execute the multi-start MIGRAD loop
