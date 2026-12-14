@@ -4,7 +4,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 from os import devnull
-import sys
 
 ## suppress warnings about the complex numbers as we have to drop the complex
 ## property to plot them
@@ -13,7 +12,7 @@ warnings.filterwarnings('ignore', category=np.exceptions.ComplexWarning)
 
 from chew_mandelstams import s_threshold
 from physics import R_model_separated, sigma_model_separated, precompute_kinematics
-from loading import load_data, USER_PATH
+from loading import load_data, USER_PATH, DEFAULT_FIT_RANGE
 
 mytrapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
 
@@ -29,10 +28,6 @@ plt.rcParams.update(mpl_presets)
 colourList = ["mediumvioletred", "#FF3EB7", "orchid", "whitesmoke", "#8AD291", "limegreen", "#36742D"]
 my_cmap = LinearSegmentedColormap.from_list('my_cmap', colourList)
 
-def quietMode():
-    sys.stdout = open(devnull, 'w')
-def loudMode():
-    sys.stdout = sys.__stdout__
 
 ###### ------- FITTING ------- #######
 dict_fit_status = {
@@ -84,7 +79,7 @@ def save_conditions(param_spec, setup, limits, out_txt=None):
         lines.append(f"   inclusive    : {limits['inclusive']['low']} - {limits['inclusive']['high']}")
     for i, name in enumerate(setup.names):
         if setup.exclusive_idxs[i] is not None:
-            rng = limits.get("exclusive", {}).get(name)
+            rng = limits.get("exclusive", {}).get(name, DEFAULT_FIT_RANGE)
             rng_str = f"{rng['low']} - {rng['high']}" 
             lines.append(f"   {name:12s} : {rng_str}")
     lines.append("")
@@ -155,10 +150,10 @@ def report(m, fit_status, param_spec, inc_data, exc_data, out_txt=None):
         print(f"\033[1;93m[REPORT INFO]\033[0m fit result saved to {out_txt}")
 
 
-def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None):
+def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None, data_only=False):
     ## function for extracting the mode / channel
     def _select_mode(block):  ## pick this mode's (and channel's) entry from a split config block
-        return block[mode] if mode == "inclusive" else block[mode][name]
+        return block.get(mode, None) if mode == "inclusive" else block.get(mode, {}).get(name, {})
 
     ## extract a minimal config for the mode / channel:
     name = setup.names[channel_idx] if channel_idx is not None else None
@@ -168,6 +163,8 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
             plot_cfg[key] = _select_mode(value)
         else:                                            ## not split, e.g. group_tex
             plot_cfg[key] = value
+    ## and additionallu the fit range, just put in the plot_cfg too
+    plot_cfg["fit_range"] = _select_mode(config["fit"]["fit_range"])
 
     ## set up a lambda for calling the correct model:
     par = np.array([m.values[name] for name in param_spec.names])
@@ -178,7 +175,8 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
         model = lambda kin: sigma_model_separated(channel_idx, bare_masses, g, c, kin, setup)
 
     ## fit limits variables for ease
-    plot_lo, plot_hi = plot_cfg["limits"]["low"], plot_cfg["limits"]["high"]
+    plot_lo = plot_cfg["limits"].get("low", None) ##  if plot_cfg["limits"] is not None else None
+    plot_hi = plot_cfg["limits"].get("high", None) ## if plot_cfg["limits"] is not None else None
 
     ## - prepare data
     ## find the path
@@ -190,8 +188,8 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
     ## shuffle all the data to be in sorted order
     x_all, y_all, eyl_all, eyh_all, ids = x_all[sorted_idx], y_all[sorted_idx], eyl_all[sorted_idx], eyh_all[sorted_idx], ids[sorted_idx]
     ## find the idx of lowest and highest elements to include
-    lo_idx = np.searchsorted(x_all, plot_lo, side='left')
-    hi_idx = np.searchsorted(x_all, plot_hi, side='left')
+    lo_idx = np.searchsorted(x_all, plot_lo, side='left') if plot_lo is not None else 0
+    hi_idx = np.searchsorted(x_all, plot_hi, side='left') if plot_hi is not None else -1
     ## cut all data to these indexes
     x, y, eyl, eyh, ids = (x_all[lo_idx:hi_idx], y_all[lo_idx:hi_idx],
                                 eyl_all[lo_idx:hi_idx], eyh_all[lo_idx:hi_idx],
@@ -199,27 +197,39 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
     ## for later see how many of the data sources this leaves:
     unique_ids = list(set(ids))
 
-    ## - calculate model value smoothly across plot range
-    grid = np.linspace(plot_lo - 0.05, plot_hi + 0.05, 5000)
-    kinematics = precompute_kinematics(grid, setup)
+    ## fit limits variables if they were None eariler, now use the data points to get them:
+    plot_lo = plot_lo or np.min(x)*0.9
+    plot_hi = plot_hi or np.max(x)*1.1
 
-    Rtot, Rres, Rbg = model(kinematics)               ## still calling Rxxx for minimal code changes
-    Rtot, Rres, Rbg = Rtot.real, Rres.real, Rbg.real   ## drop the im parts just in case
+    ## - things for model/pull plotting not needed if only plotting the data:
+    if not data_only:
+        ## - calculate model value smoothly across plot range
+        grid = np.linspace(plot_lo - 0.05, plot_hi + 0.05, 5000)
+        kinematics = precompute_kinematics(grid, setup)
 
-    ##  - calculate pull distribution
-    ## calculate model value at each datapoint for pulls
-    kinematics_atData = precompute_kinematics(x, setup)
-    Rtot_atData = model(kinematics_atData)[0].real           ## total only, for the pulls
-    ## choose the right sigma
-    pull_sigma = np.where(Rtot_atData >= y, eyh, eyl)
-    pulls = (Rtot_atData - y) / pull_sigma
-    ## colour code the pull point
-    pull_colours = ['limegreen' if v <= 1 else 'forestgreen' if 1 < v <= 3
-                        else 'goldenrod' if 3 < v <= 5 else 'crimson' for v in np.abs(pulls)]
+        Rtot, Rres, Rbg = model(kinematics)               ## still calling Rxxx for minimal code changes
+        Rtot, Rres, Rbg = Rtot.real, Rres.real, Rbg.real   ## drop the im parts just in case
 
-    fig, axis = plt.subplots(2, 1, figsize=(11, 7.5), sharex=True,
-                                gridspec_kw={'height_ratios': [3, 1], 'hspace': 0.06})
-    ax = axis[0]
+        ##  - calculate pull distribution
+        ## calculate model value at each datapoint for pulls
+        kinematics_atData = precompute_kinematics(x, setup)
+        Rtot_atData = model(kinematics_atData)[0].real           ## total only, for the pulls
+        ## choose the right sigma
+        pull_sigma = np.where(Rtot_atData >= y, eyh, eyl)
+        pulls = (Rtot_atData - y) / pull_sigma
+        ## colour code the pull point
+        pull_colours = ['limegreen' if v <= 1 else 'forestgreen' if 1 < v <= 3
+                            else 'goldenrod' if 3 < v <= 5 else 'crimson' for v in np.abs(pulls)]
+
+        fig, axis = plt.subplots(2, 1, figsize=(11, 7.5*0.75), sharex=True,
+                                    gridspec_kw={'height_ratios': [3, 1], 'hspace': 0.06})
+        ax = axis[0]
+    elif data_only:
+        fig, axis = plt.subplots(1, 1, figsize=(11, 7.5))
+        ax = axis
+        grid = [plot_lo, plot_hi]
+    else:
+        print(f"\033[1;93m[REPORT ERROR]\033[0m Argument data_only should be True/False, not {data_only}")
 
     ##  - plot the data
     markers = ['o', 'v', 's', 'P', '*'] ## expect less than 5 sources for now
@@ -231,16 +241,18 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
         ax.errorbar(this_x, this_y, yerr=[this_eyl, this_eyh], fmt=markers[int(this_id)], ms=4, color=datacolours[int(this_id)],
                     elinewidth=0.8, capsize=1.5, zorder=50, label="data ({source})".format(source=this_sourcetex))
    
-    ## plot the fit limit
-    # ax.axvline(config["fit"]["fit_range"]["low"], color='black', lw=1.2, ls='dotted', label='fit limit')
 
-    ##  - plot the model
-    ax.plot(grid, Rbg, "-.", color="mediumorchid", lw=1.3,label=r"non-resonant contribution")
-    ax.plot(grid, Rres, "--", color="mediumpurple", lw=1.3, label=r"resonant contribution")
     plot_baseline = baseline if mode is "inclusive" else 0.
     leg_baseline  = "light-quark baseline" if mode is "inclusive" else None
     ax.plot(grid, [plot_baseline]*len(grid), ":", color="mediumvioletred", lw=1.2, label=leg_baseline)
-    ax.plot(grid, Rtot, "-", color="deeppink", lw=2.1, zorder=60, label=r"Fit result")
+    if not data_only:
+        ##  - plot the model
+        ax.plot(grid, Rbg, "-.", color="mediumorchid", lw=1.3,label=r"non-resonant contribution")
+        ax.plot(grid, Rres, "--", color="mediumpurple", lw=1.3, label=r"resonant contribution")
+        ax.plot(grid, Rtot, "-", color="deeppink", lw=2.1, zorder=60, label=r"Fit result")
+        ## plot the fit limits
+        ax.axvline(plot_cfg["fit_range"]["low"], color='black', lw=1.2, ls='dotted', label='fit limit')
+        ax.axvline(plot_cfg["fit_range"]["high"], color='black', lw=1.2, ls='dotted')
 
     ax.set_xlim(plot_lo, plot_hi)
     ymin, ymax = ax.get_ylim()
@@ -295,16 +307,17 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
                         f"{len(param_spec.res_mass_idx)} resonances)")
     ax.legend(loc="upper right")
 
-    # axis[1].bar(data_edges[:-1], pulls, width=0.8*data_widths, color=pull_colours,
-                # align='edge', edgecolor="none", zorder=5)
-    axis[1].scatter(x, pulls, color=pull_colours, marker='+', s=50, zorder=5)
-    axis[1].axhline(0., color='slategray', linewidth=0.75, linestyle='--', zorder=-10)
-    axis[1].axhline(2., color='slategray', linewidth=0.75, zorder=-10, linestyle='--', alpha=0.5)
-    axis[1].axhline(-2., color='slategray', linewidth=0.75, zorder=-10, linestyle='--', alpha=0.5)
-    axis[1].set_ylim(-5, 5)
-    axis[1].set_ylabel("(fit-data)/err")
-    axis[1].set_xlim(plot_lo, plot_hi)
-    axis[1].set_xlabel(r"$\sqrt{s}$  [GeV]", loc='right')
+    if not data_only:
+        # axis[1].bar(data_edges[:-1], pulls, width=0.8*data_widths, color=pull_colours,
+                    # align='edge', edgecolor="none", zorder=5)
+        axis[1].scatter(x, pulls, color=pull_colours, marker='+', s=50, zorder=5)
+        axis[1].axhline(0., color='slategray', linewidth=0.75, linestyle='--', zorder=-10)
+        axis[1].axhline(2., color='slategray', linewidth=0.75, zorder=-10, linestyle='--', alpha=0.5)
+        axis[1].axhline(-2., color='slategray', linewidth=0.75, zorder=-10, linestyle='--', alpha=0.5)
+        axis[1].set_ylim(-5, 5)
+        axis[1].set_ylabel("(fit-data)/err")
+        axis[1].set_xlim(plot_lo, plot_hi)
+        axis[1].set_xlabel(r"$\sqrt{s}$  [GeV]", loc='right')
 
     #### - not updated for multiple modes, come back to later 01/12/2026
     # try:

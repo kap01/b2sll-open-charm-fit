@@ -101,7 +101,7 @@ def precompute_kinematics(sqrt_s, setup):
     N_ch   = setup.N_ch
     z0     = complex(setup.z0)
     q0     = 1/z0
-    print(f"\033[1;93m[PHYSICS INFO]\033[0m Will be loading CM functions from ref files of the form: \n               "+ build_cm_filename(setup, -1))
+    print(f"               (will be loading CM functions from ref files of the form: \n               "+ build_cm_filename(setup, -1)+")")
  
     ## setup arrays to store the set of values for each sqrt_s point and
     ## per each channel with own mass and o.a.m.

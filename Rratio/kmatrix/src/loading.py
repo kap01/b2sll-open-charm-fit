@@ -3,10 +3,17 @@ import uproot
 from yaml import safe_load
 from os import makedirs, listdir
 from os.path import exists
+import sys
 
 USER_PATH = "/users/sd22284/b2sll_open_charm/repo/Rratio/"
 RUNNING_PATH = "/users/sd22284/b2sll_open_charm/running/"
 DEFAULT_FIT_RANGE = {"low":0., "high":100.}
+
+def quietMode():
+    sys.stdout = open(devnull, 'w')
+def loudMode():
+    sys.stdout = sys.__stdout__
+
 ## -------------------------------------------------------- CONFIG AND CHANNELS SETUP
 
 class ChannelSetup:
@@ -179,6 +186,8 @@ def validate_config(config):
     print("\033[1;93m[CONFIG INFO]\033[0m passed validation")
     print("=" * 64)
 
+    ## ---------------------------------------------------------------- plotting
+    ## set up defualt source tex and plot limits key structure to not 
 
 def build_channel_setup(config):
     """Turn config['channels'] + config['constants'] into a ChannelSetup."""
@@ -226,7 +235,7 @@ def build_channel_setup(config):
         z0 = 3.0
 
     ## penalty term and default
-    penalty = {"s": 9.0, "R_max": 3.55, "R_err": 0.36} ## default penalty terms to be overwritten
+    penalty = {"s": 9.0, "R_max": 3.55, "R_err": 0.36, "weight": 1.0} ## default penalty terms to be overwritten
     for c in constants:
         if "penalty_" in c:
             penalty[c.replace("penalty_", "")] = constants[c]

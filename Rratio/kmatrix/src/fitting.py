@@ -141,6 +141,10 @@ def build_parameter_spec(config, channel_setup):
         # print(">>> >>>", i, " -> ", i_group)
         for j in range(i+1):   # expect lower triangle; j <= i
             j_group = channel_setup.group_idxs[j] ## convert channel idx -> group idx
+            if i_group < j_group: ## if channels in an order such that it needs thes symmetric part of the matrix:
+                temp = i_group
+                i_group = j_group
+                j_group = temp
             # print(">>>", j, " -> ", j_group)
             st = nonres_cfg["starts"][i_group][j_group]
             lo = nonres_cfg["limits_lo"][i_group][j_group]
@@ -191,6 +195,7 @@ class AsymChi2:
         self.penalty_sqrt_s  = channel_setup.penalty["s"]
         self.penalty_r_max   = channel_setup.penalty["R_max"]
         self.penalty_sigma   = channel_setup.penalty["R_err"]
+        self.penalty_weight   = channel_setup.penalty["weight"]
         self.kinematics_penalty = precompute_kinematics(np.array([self.penalty_sqrt_s]), channel_setup)
 
     def __call__(self, par):
@@ -218,7 +223,7 @@ class AsymChi2:
                     self.kinematics_penalty, self.setup)
         r_limit = r_limit[0].real ## 1 element array and only want real part
         if r_limit > self.penalty_r_max:
-            chi2 += ((r_limit - self.penalty_r_max) / self.penalty_sigma) ** 2
+            chi2 += self.penalty_weight*(((r_limit - self.penalty_r_max) / self.penalty_sigma) ** 2)
 
         return chi2
 
