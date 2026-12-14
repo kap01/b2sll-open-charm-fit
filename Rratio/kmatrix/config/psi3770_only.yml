@@ -8,37 +8,92 @@
 # -----------------------------------------------------------------------
 
 paths:
+  save_path: "8_mimic_paper_forcedpos/" ##2026_12_14
   user_path: "/users/sd22284/b2sll_open_charm/repo/Rratio/"
+  CM_path: "kmatrix/includes/2026_12_14/"
   data_path: 
-     - "data/BES2002/ins552757-v1.root"
-     - "data/BESII2006A/table_2.root"
-  save_path: "psionly_2_freeRes"
-
+    inclusive:
+      - "data/BES2002/ins552757-v1.root"
+      - "data/BESII2006A/table_2.root"
+    exclusive:
+      D0D0bar : 
+       - "data/BESIII2017/D0D0bar.csv"
+      #  - "data/BESIII2024DD/D0D0bar.csv"
+      DpDm : 
+       - "data/BESIII2017/DpDm.csv"
+      #  - "data/BESIII2024DD/DpDm.csv"
 constants:
-  z0: 1.4        # Blatt-Weisskopf radius; alternatively give q0 (z0 = 1/q0)
+  z0: 2        # Blatt-Weisskopf radius; alternatively give q0 (z0 = 1/q0)
 
 plotting:
   limits:
-    low: 3.55
-    high: 3.83
+    inclusive:
+    #   low: 3.55
+    #   high: 4.85
+    #   # vmax: 6.0 ## 5.6
+    #   # vmin: 1.79
+    # exclusive:
+    #   D0D0bar: 
+    #     low: 3.70
+    #     high: 5.05
+    #     # vmax: 5.4
+    #     # vmin: -0.1
+    #   DpDm: 
+    #     low: 3.70
+    #     high: 5.05
+    #     # vmax: 4.4
+    #     # vmin: -0.1
+    inclusive:
+      low: 3.55
+      high: 3.9
+      vmax: 6.0 ## 5.6
+      vmin: 1.79
+    exclusive:
+      D0D0bar: 
+        low: 3.70
+        high: 3.9
+        vmax: 5.6
+        vmin: -0.1
+      DpDm: 
+        low: 3.70
+        high: 3.9
+        vmax: 4.6
+        vmin: -0.1
   group_tex:
     ee      : '$e^{+}e^{-}$'
-    psi     : '$\psi_{eff}$'
+    eff_psi_2S   : '$\mathrm{eff}_{\psi(2S)}$'
     DD      : '$D\overline{D}$'
 
   source_tex:
-     - "BES 2002"
-     - "BESII 2006A"
+    inclusive:
+      - "BES 2002"
+      - "BESII 2006A"
+    exclusive:
+      D0D0bar :
+       - "BESIII 2017"
+       - "BESIII 2024"
+      DpDm :
+       - "BESIII 2017"
+       - "BESIII 2024"
 fit:
   fit_range:
-    low : 3.55
-    high: 3.90
-  n_starts: 3
-  seed: 1
+    inclusive:
+      low : 0.
+      high: 3.83
+    exclusive:
+      D0D0bar:
+        low: 0.
+        high: 3.83
+      DpDm:
+        low: 0.
+        high: 3.83
+  n_starts: 5
+  seed: 2
   jitter:                # std-dev of the random restart jitter, by parameter kind
     mass: 0.02
     coupling: 0.4
     baseline: 0.0
+    non_res: 0.05
 
 # ---- channels ----------------------------------------------------------
 # role: production   marks the single channel the photon couples to (e+e-)
@@ -55,13 +110,13 @@ channels:
     tex : '$e^{+}e^{-}$'
     coupling_group: ee
   
-  - name: psi_eff
+  - name: eff_psi_2S
     mass : 0.135
     mass2: 0.135
     oam: 1
-    coupling_group: psi
+    coupling_group: eff_psi_2S
     open_charm: true ## o.c. really means not production
-    tex: r"$\psi_{eff}$"
+    tex : '$\mathrm{eff}_{\psi(2S)}$'
 
   - name: D0D0bar
     mass : 1.86484
@@ -90,29 +145,51 @@ resonances:
       start: 3.6861
       limits: FIXED
     couplings:
-      ee:  {start: 0.0, limits: "FIXED"}
-      psi:  {start: 0.30, limits: [-8.0, 8.0]}
-      DD:  {start: 0.0, limits: "FIXED"}
+      ee:  {start: 0.3100, limits: [0., 8.0]}
+      eff_psi_2S:  {start: 0.0067, limits: [0., 8.0]} 
+      DD:  {start: 4.2595, limits: [-8.0, 8.0]}
 
   - label: "1" ## trying to make this the psi(3770)
     mass:
-      start: 3.773
-      limits: FIXED ##[3.763, 3.783]
+      start: 3.7737
+      limits: [3.7, 3.783] ##"FIXED" ##
     couplings:
-      ee:  {start: 0.30, limits: [-8.0, 8.0]}
-      psi:  {start: 0.30, limits: [-8.0, 8.0]}
-      DD:  {start: 0.50, limits: [-8.0, 8.0]}
+      ee:  {start: 1.9817, limits: [0., 8.0]}
+      eff_psi_2S:  {start: 0.0, limits: "FIXED"}
+      DD:  {start: 0.5013, limits: [0., 8.0]}
 
       
-# ---- non-resonant continuum ---------------------------------------------
-# baseline: the flat R_uds light-quark contribution
-# couplings: coherent continuum amplitude per coupling group (b_DD, b_Dst);
-#            the production channel never gets one -- it's fixed to 0
-continuum:
-  baseline:
-    name: R_uds
-    start: 2.171
-    limits: "FIXED" ## [1.8, 2.6] ##
-  couplings:
-    DD:  {start: 0.5, limits: [-8.0, 8.0]}
-    psi:  {start: 0.0, limits: "FIXED"}
+# ---- non-DD contributions: ---------------------------------------------
+# continuum/baseline: the flat R_uds light-quark contribution
+baseline:
+  name: R_uds
+  start: 2.1710
+  limits: "FIXED" ## [1.8, 2.6] ##
+## nonDD/bakcground: nonDD contributions for ee -> DD not coupled to the pole
+## takes the form of 3 matrices with start value, and 2xlimits, all symmetric hence triangle form
+## should be a N_ch x N_ch matrix at each stage
+### only need to specify FIXED for one limit,
+non_resonant:
+  starts:
+   [
+    [0.],
+    [0.,  0.],
+    [0.,  0., 0.],
+    ]
+  limits_hi:
+    [
+    ["FIXED"],
+    ["FIXED",  "FIXED"], ## no psi eff bkg
+    ["FIXED","FIXED",  "FIXED"],
+    ]
+  limits_lo:
+    [
+    ["FIXED"],
+    [-0.8, "FIXED"],
+    [-0.8,"FIXED",  "FIXED"],
+    ]
+
+# [0.],
+# [0., 0.],
+# [0.0832, 0., 0.],
+# [-0.0710, 0., 0., 0.],

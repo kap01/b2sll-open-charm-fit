@@ -12,23 +12,67 @@
 # -----------------------------------------------------------------------
 
 paths:
+  save_path: "q0_2_CM_functions"
   user_path: "/users/sd22284/b2sll_open_charm/repo/Rratio/"
+  CM_path: "kmatrix/includes/2026_12_14/"
   data_path: 
-     - "data/BES2002/ins552757-v1.root"
-     - "data/BESII2006A/table_2.root"
-  save_path: "ee_coupling_positive__groundstates"
-  CM_path: "kmatrix/includes/2026_10_19/"
+    inclusive:
+      - "data/BES2002/ins552757-v1.root"
+      - "data/BESII2006A/table_2.root"
+    exclusive:
+      D0D0bar : 
+       - "data/BESIII2024DD/D0D0bar.csv"
+      DpDm : 
+       - "data/BESIII2024DD/DpDm.csv"
+      DstpDm:
+       - "data/BESIII2022Dstpm/DstpDm.csv"
+      DsDs:
+       - "data/BESIII2024DsDs/DsDs_XYZ.csv"
+       - "data/BESIII2024DsDs/DsDs_Rscan.csv"
+      DstpDstm: 
+       - "data/BESIII2022Dstpm/DstpDstm.csv"
+      DstsDs:
+       - "data/BESIIIprelimDstsDs/DstsDs.csv"
+      DstsDsts:
+       - "data/BESIII2023DstsDsts/DstsDsts.csv"
 
 constants:
-  z0: 1       # Blatt-Weisskopf radius; alternatively give q0 (z0 = 1/q0)
+  z0: 2       # Blatt-Weisskopf radius; alternatively give q0 (z0 = 1/q0)
   penalty_s: 9.0        ## far away from oc threshold
   penalty_R_max: 3.55   ## the limit value for the model as R_udsc
   penalty_R_err: 0.36   ## theory uncert on predicted R_udsc * value of R_udsc using
 
 plotting:
   limits:
-    low: 3.55
-    high: 4.85
+    inclusive:
+      low: 3.5 ## 3.55
+      high: 5.5 ## 4.85
+      vmax: 5.6
+      vmin: 1.79
+    exclusive:
+      D0D0bar: 
+        low: 3.5
+        high: 5.3
+        # vmax: 0.8
+      DpDm: 
+        low: 3.70
+        high: 5.05
+        # vmax: 0.8
+      DstpDm:
+        low: 3.70
+        high: 5.05
+      DsDs:
+        low: 3.90
+        high: 5.0
+      DstpDstm: 
+        low: 4.0
+        high: 4.62
+      DstsDs:
+        low: 4.05
+        high: 5.0
+      DstsDsts:
+        low: 4.17
+        high: 5.0
   group_tex:
     ee       : '$e^{+}e^{-}$'
     DD       : '$D\overline{D}$'
@@ -39,20 +83,43 @@ plotting:
     DstsDsts : '$D^{*}_{s}\overline{D}^{*}_{s}$'
     D1D      : '$D_{1}(2420)D$'
     D2D      : '$D_{2}(2460)D$'
+    D1D_e      : '$D_{1}(2420)D$, $l=2$'
+    DstDst_e   : '$D^{*}\overline{D}^{*}$, $l=3$'
+    DstsDsts_e : '$D^{*}_{s}\overline{D}^{*}_{s}$, $l=3$'
     eff_psi_2S   : '$\mathrm{eff}_{\psi(2S)}$'
   source_tex:
-     - "BES 2002"
-     - "BESII 2006A"
+    inclusive:
+      - "BES 2002"
+      - "BESII 2006A"
+    exclusive:
+      D0D0bar : 
+       - "BESIII 2024"
+      DpDm : 
+       - "BESIII 2024"
+      DstpDm:
+       - "BESIII 2022"
+      DsDs:
+       - "BESIII 2024, $XYZ$ data"
+       - "BESIII 2024, $R$-scan data"
+      DstpDstm: 
+       - "BESIII 2022"
+      DstsDs:
+       - "BESIII internal"
+      DstsDsts:
+       - "BESIII 2023"
 fit:
-  fit_range:
-    low : 3.55
-    high: 4.85
-  n_starts: 3
+  fit_range: ## NB use max 3.83 for psi 3770 only
+    inclusive:
+      low : 3.6
+      high: 4.85
+    exclusive: ## set to auto range for all points
+  n_starts: 1
   seed: 1
   jitter:                # std-dev of the random restart jitter, by parameter kind
     mass: 0.02
     coupling: 0.4
     baseline: 0.0
+    non_res: 0.05
 
 # ---- channels ----------------------------------------------------------
 # role: production   marks the single channel the photon couples to (e+e-)
@@ -74,7 +141,6 @@ channels:
     mass2: 0.135
     oam: 1
     coupling_group: eff_psi_2S
-    open_charm: true
     tex : '$\mathrm{eff}_{\psi(2S)}$'
 
   - name: D0D0bar
@@ -82,7 +148,6 @@ channels:
     mass2: 1.86484
     oam: 1
     coupling_group: DD
-    open_charm: true
     tex : '$D^{0}\overline{D}^{0}$'
 
   - name: DpDm
@@ -90,7 +155,6 @@ channels:
     mass2: 1.86966
     oam: 1
     coupling_group: DD
-    open_charm: true
     tex: '$D^{+}D^{-}$'
 
   - name: Dst0D0
@@ -98,7 +162,6 @@ channels:
     mass2: 1.86484
     oam: 1
     coupling_group: DstD
-    open_charm: true
     tex: '$D^{*0}\overline{D}^{0}$'
 
   - name: DstpDm
@@ -106,7 +169,6 @@ channels:
     mass2: 1.86966
     oam: 1
     coupling_group: DstD
-    open_charm: true
     tex: '$D^{*+}{D}^{-}$'
 
   - name: DsDs
@@ -114,7 +176,6 @@ channels:
     mass2: 1.96835
     oam: 1
     coupling_group: DsDs
-    open_charm: true
     tex: '$D_{s}\overline{D}_{s}$'
 
   - name: Dst0Dst0
@@ -122,23 +183,34 @@ channels:
     mass2: 2.00685
     oam: 1 ## 3
     coupling_group: DstDst
-    open_charm: true
     tex: '$D^{*0}\overline{D}^{*0}$'
+
+  - name: Dst0Dst0_e
+    mass : 2.00685
+    mass2: 2.00685
+    oam: 3 ## 1
+    coupling_group: DstDst_e
+    tex: '$D^{*0}\overline{D}^{*0}$, $l=3$'
 
   - name: DstpDstm
     mass : 2.01026
     mass2: 2.01026
     oam: 1 ## 3
     coupling_group: DstDst
-    open_charm: true
     tex: '$D^{*+}D^{*-}$'
+
+  - name: DstpDstm_e
+    mass : 2.01026
+    mass2: 2.01026
+    oam: 3 ## 1
+    coupling_group: DstDst_e
+    tex: '$D^{*+}D^{*-}$, $l=3$'
 
   - name: DstsDs
     mass : 2.1122
     mass2: 1.96835
     oam: 1
     coupling_group: DstDs
-    open_charm: true
     tex: '$D^{*}_{s}\overline{D}_{s}$'
 
   - name: DstsDsts
@@ -146,31 +218,49 @@ channels:
     mass2: 2.1122
     oam: 1 ## 3
     coupling_group: DstsDsts
-    open_charm: true
     tex: '$D^{*}_{s}\overline{D}^{*}_{s}$'
+
+  - name: DstsDsts_e
+    mass : 2.1122
+    mass2: 2.1122
+    oam: 3 ## 1
+    coupling_group: DstsDsts_e
+    open_charm: true
+    tex: '$D^{*}_{s}\overline{D}^{*}_{s}$, $l=3$'
 
   - name: D1D0 
     mass : 2.4221
     mass2: 1.86484
     oam: 0 ## 2
     coupling_group: D1D
-    open_charm: true
     tex: '$D^{0}_{1}(2420)\overline{D}^{0}$'
   
+  - name: D1D0_e
+    mass : 2.4221
+    mass2: 1.86484
+    oam: 2 ## 0
+    coupling_group: D1D_e
+    tex: '$D^{0}_{1}(2420)\overline{D}^{0}$, $l=2$'
+
   - name: D1Dpm
     mass : 2.426
     mass2: 1.86966
     oam: 0 ## 2
     coupling_group: D1D
-    open_charm: true
     tex: '$D^{+}_{1}(2420)D^{-}$'
   
+  - name: D1Dpm_e
+    mass : 2.426
+    mass2: 1.86966
+    oam: 2 ## 0
+    coupling_group: D1D_e
+    tex: '$D^{+}_{1}(2420)D^{-}$, $l=2$'
+
   - name: D2stD0
     mass : 2.4611
     mass2: 1.86484
     oam: 2
     coupling_group: D2D
-    open_charm: true
     tex: '$D^{*0}_{2}(2460)\overline{D}^{0}$'
   
   - name: D2stDpm
@@ -178,7 +268,6 @@ channels:
     mass2: 1.86966
     oam: 2
     coupling_group: D2D
-    open_charm: true
     tex: '$D^{*+}_{2}(2460)D^{-}$'
 
 # ---- resonances ---------------------------------------------------------
@@ -194,13 +283,16 @@ resonances:
       ee:  {start: 0.30, limits: [0, 8.0]}
       eff_psi_2S:  {start: 0.30, limits: [0, 8.0]}
       DD:  {start: 0.50, limits: [-8.0, 8.0]}
-      DsDs:  {start: 0.0, limits: [-8.0, 8.0]}
-      DstDst: {start: 0.0, limits: [-8.0, 8.0]}
-      DstD: {start: 0.0, limits: [-8.0, 8.0]}
-      DstDs: {start: 0.0, limits: [-8.0, 8.0]}
-      DstsDsts: {start: 0.0, limits: [-8.0, 8.0]}
-      D1D: {start: 0.0, limits: [-8.0, 8.0]}
-      D2D: {start: 0.0, limits: [-8.0, 8.0]}
+      DsDs:  {start: 0.0, limits: "FIXED"}
+      DstDst: {start: 0.0, limits: "FIXED"}
+      DstD: {start: 0.0, limits: "FIXED"}
+      DstDs: {start: 0.0, limits: "FIXED"}
+      DstsDsts: {start: 0.0, limits: "FIXED"}
+      D1D: {start: 0.0, limits: "FIXED"}
+      D2D: {start: 0.0, limits: "FIXED"}
+      DstDst_e: {start: 0.0, limits: "FIXED"}
+      DstsDsts_e: {start: 0.0, limits: "FIXED"}
+      D1D_e: {start: 0.0, limits: "FIXED"}
       
   - label: "1" ## trying to make this the psi(3770)
     mass:
@@ -217,6 +309,9 @@ resonances:
       DstsDsts: {start: 0.0, limits: [-8.0, 8.0]}
       D1D: {start: 0.0, limits: [-8.0, 8.0]}
       D2D: {start: 0.0, limits: [-8.0, 8.0]}
+      DstDst_e: {start: 0.0, limits: [-8.0, 8.0]}
+      DstsDsts_e: {start: 0.0, limits: [-8.0, 8.0]}
+      D1D_e: {start: 0.0, limits: [-8.0, 8.0]}
 
   - label: "2"
     mass:
@@ -233,6 +328,9 @@ resonances:
       DstsDsts: {start: 0.0, limits: [-8.0, 8.0]}
       D1D: {start: 0.0, limits: [-8.0, 8.0]}
       D2D: {start: 0.0, limits: [-8.0, 8.0]}
+      DstDst_e: {start: 0.0, limits: [-8.0, 8.0]}
+      DstsDsts_e: {start: 0.0, limits: [-8.0, 8.0]}
+      D1D_e: {start: 0.0, limits: [-8.0, 8.0]}
 
   - label: "3"
     mass:
@@ -249,7 +347,9 @@ resonances:
       DstsDsts: {start: 0.0, limits: [-8.0, 8.0]}
       D1D: {start: 0.0, limits: [-8.0, 8.0]}
       D2D: {start: 0.0, limits: [-8.0, 8.0]}
-
+      DstDst_e: {start: 0.0, limits: [-8.0, 8.0]}
+      DstsDsts_e: {start: 0.0, limits: [-8.0, 8.0]}
+      D1D_e: {start: 0.0, limits: [-8.0, 8.0]}
       
   - label: "4" ## looks like psi(4415)
     mass:
@@ -266,24 +366,66 @@ resonances:
       DstsDsts: {start: 0.0, limits: [-8.0, 8.0]}
       D1D: {start: 0.0, limits: [-8.0, 8.0]}
       D2D: {start: 0.0, limits: [-8.0, 8.0]}
-
+      DstDst_e: {start: 0.0, limits: [-8.0, 8.0]}
+      DstsDsts_e: {start: 0.0, limits: [-8.0, 8.0]}
+      D1D_e: {start: 0.0, limits: [-8.0, 8.0]}
       
-# ---- non-resonant continuum ---------------------------------------------
-# baseline: the flat R_uds light-quark contribution
-# couplings: coherent continuum amplitude per coupling group (b_DD, b_Dst);
-#            the production channel never gets one -- it's fixed to 0
-continuum:
-  baseline:
-    name: R_uds
-    start: 2.171
-    limits: "FIXED" ## [1.8, 2.6] ## 
-  couplings:
-    DD:  {start: 0.5, limits: [-4.0, 4.0]}
-    DsDs:  {start: 0.3, limits: [-4.0, 4.0]}
-    DstDst: {start: 0.3, limits: [-4.0, 4.0]}
-    DstD: {start: 0.10, limits: [-8.0, 8.0]}
-    DstDs: {start: 0.10, limits: [-8.0, 8.0]}
-    DstsDsts: {start: 0.0, limits: [-8.0, 8.0]}
-    D1D: {start: 0.0, limits: [-8.0, 8.0]}
-    D2D: {start: 0.0, limits: [-8.0, 8.0]}
-    eff_psi_2S:  {start: 0.0, limits: "FIXED"}
+# ---- non-DD contributions: ---------------------------------------------
+# continuum/baseline: the flat R_uds light-quark contribution
+baseline:
+  name: R_uds
+  start: 2.1710
+  limits: "FIXED" ## [1.8, 2.6] ##
+## nonDD/bakcground: nonDD contributions for ee -> DD not coupled to the pole
+## takes the form of 3 matrices with start value, and 2xlimits, all symmetric hence triangle form
+## should be a N_ch x N_ch matrix at each stage
+### only need to specify FIXED for one limit,
+non_resonant:
+  starts:
+   [
+    [0.],
+    [0.     , 0.],
+    [0.0832 , 0., 0.],
+    [-0.0710, 0., 0., 0.],
+    [0.0005 , 0., 0., 0., 0.],
+    [0.0000 , 0., 0., 0., 0., 0.],
+    [-0.0789, 0., 0., 0., 0., 0., 0.],
+    [0.0001 , 0., 0., 0., 0., 0., 0., 0.],
+    [0.0001 , 0., 0., 0., 0., 0., 0., 0., 0.],
+    [-0.0066, 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+    [0.     , 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+    [0.     , 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+    [0.     , 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+    ]
+  limits_hi:
+    [
+    ["FIXED"],
+    ["FIXED",  "FIXED"], ## no psi eff bkg
+    [0.8,"FIXED",  "FIXED"],
+    [0.8,"FIXED",  "FIXED", "FIXED"],
+    [0.8,"FIXED",  "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    ]
+  limits_lo:
+    [
+    ["FIXED"],
+    [-0.8, "FIXED"],
+    [-0.8,"FIXED",  "FIXED"],
+    [-0.8,"FIXED",  "FIXED", "FIXED"],
+    [-0.8,"FIXED",  "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED",  "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    [-0.8,"FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED", "FIXED"],
+    ]
