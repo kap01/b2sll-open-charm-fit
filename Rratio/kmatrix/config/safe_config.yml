@@ -12,7 +12,7 @@
 # -----------------------------------------------------------------------
 
 paths:
-  save_path: "q0_2_CM_functions"
+  save_path: "test"
   user_path: "/users/sd22284/b2sll_open_charm/repo/Rratio/"
   CM_path: "kmatrix/includes/2026_12_14/"
   data_path: 
@@ -149,6 +149,7 @@ channels:
     oam: 1
     coupling_group: DD
     tex : '$D^{0}\overline{D}^{0}$'
+    exclusive_name: D0D0bar
 
   - name: DpDm
     mass : 1.86966
@@ -156,6 +157,7 @@ channels:
     oam: 1
     coupling_group: DD
     tex: '$D^{+}D^{-}$'
+    exclusive_name: DpDm
 
   - name: Dst0D0
     mass : 2.00685
@@ -170,6 +172,7 @@ channels:
     oam: 1
     coupling_group: DstD
     tex: '$D^{*+}{D}^{-}$'
+    exclusive_name: DstpDm
 
   - name: DsDs
     mass : 1.96835
@@ -177,6 +180,7 @@ channels:
     oam: 1
     coupling_group: DsDs
     tex: '$D_{s}\overline{D}_{s}$'
+    exclusive_name: DsDs
 
   - name: Dst0Dst0
     mass : 2.00685
@@ -191,6 +195,7 @@ channels:
     oam: 3 ## 1
     coupling_group: DstDst_e
     tex: '$D^{*0}\overline{D}^{*0}$, $l=3$'
+    excited_channel: True
 
   - name: DstpDstm
     mass : 2.01026
@@ -198,6 +203,7 @@ channels:
     oam: 1 ## 3
     coupling_group: DstDst
     tex: '$D^{*+}D^{*-}$'
+    exclusive_name: DstpDstm
 
   - name: DstpDstm_e
     mass : 2.01026
@@ -205,6 +211,8 @@ channels:
     oam: 3 ## 1
     coupling_group: DstDst_e
     tex: '$D^{*+}D^{*-}$, $l=3$'
+    exclusive_name: DstpDstm
+    excited_channel: True
 
   - name: DstsDs
     mass : 2.1122
@@ -212,6 +220,7 @@ channels:
     oam: 1
     coupling_group: DstDs
     tex: '$D^{*}_{s}\overline{D}_{s}$'
+    exclusive_name: DstsDs
 
   - name: DstsDsts
     mass : 2.1122
@@ -219,6 +228,7 @@ channels:
     oam: 1 ## 3
     coupling_group: DstsDsts
     tex: '$D^{*}_{s}\overline{D}^{*}_{s}$'
+    exclusive_name: DstsDsts
 
   - name: DstsDsts_e
     mass : 2.1122
@@ -227,6 +237,8 @@ channels:
     coupling_group: DstsDsts_e
     open_charm: true
     tex: '$D^{*}_{s}\overline{D}^{*}_{s}$, $l=3$'
+    exclusive_name: DstsDsts
+    excited_channel: True
 
   - name: D1D0 
     mass : 2.4221
@@ -241,6 +253,7 @@ channels:
     oam: 2 ## 0
     coupling_group: D1D_e
     tex: '$D^{0}_{1}(2420)\overline{D}^{0}$, $l=2$'
+    excited_channel: True
 
   - name: D1Dpm
     mass : 2.426
@@ -255,6 +268,7 @@ channels:
     oam: 2 ## 0
     coupling_group: D1D_e
     tex: '$D^{+}_{1}(2420)D^{-}$, $l=2$'
+    excited_channel: True
 
   - name: D2stD0
     mass : 2.4611
@@ -389,13 +403,13 @@ non_resonant:
     [-0.0710, 0., 0., 0.],
     [0.0005 , 0., 0., 0., 0.],
     [0.0000 , 0., 0., 0., 0., 0.],
-    [-0.0789, 0., 0., 0., 0., 0., 0.],
-    [0.0001 , 0., 0., 0., 0., 0., 0., 0.],
+    [0.     , 0., 0., 0., 0., 0., 0.],
+    [-0.0789, 0., 0., 0., 0., 0., 0., 0.],
     [0.0001 , 0., 0., 0., 0., 0., 0., 0., 0.],
-    [-0.0066, 0., 0., 0., 0., 0., 0., 0., 0., 0.],
-    [0.     , 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+    [0.     , 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+    [0.0001 , 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
     [0.     , 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
-    [0.     , 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+    [-0.0066, 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
     ]
   limits_hi:
     [

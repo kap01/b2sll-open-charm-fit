@@ -1,9 +1,10 @@
 import numpy as np
 import uproot
 from yaml import safe_load
-from os import makedirs, listdir
+from os import makedirs, listdir, devnull
 from os.path import exists
 import sys
+
 
 USER_PATH = "/users/sd22284/b2sll_open_charm/repo/Rratio/"
 RUNNING_PATH = "/users/sd22284/b2sll_open_charm/running/"
@@ -27,24 +28,28 @@ class ChannelSetup:
 
     _fields = ("names", "masses", "masses2", "oam", "groups", "tex", "production_idx",
             "channel_idxs", "group_idxs", "exclusive_idxs", "groups_set", "z0",
-            "penalty", "latest_CMs")
+            "penalty", "latest_CMs", "exclusive_names", "exc_ownidx", "excited")
 
     def __init__(self, names, masses, masses2, oam, groups, tex, production_idx,
-                 channel_idxs, group_idxs, exclusive_idxs, groups_set, z0, penalty, latest_CMs):
+                 channel_idxs, group_idxs, exclusive_idxs, groups_set, z0, penalty, 
+                 latest_CMs, exclusive_names, exc_ownidx, excited):
         self.__dict__["names"] = names                         # channel names, index-aligned; for reporting/plotting only
         self.__dict__["masses"] = masses                       # (N_ch,) threshold mass of one leg of each channel - this first particle
         self.__dict__["masses2"] = masses2                     # (N_ch,) threshold mass of one leg of each channel - the second particle
         self.__dict__["oam"] = oam                             # (N_ch,) orbital angular momentum per channel (0 or 1)
         self.__dict__["groups"] = groups                       # (N_ch,) coupling-group name per channel, index-aligned
         self.__dict__["tex"] = tex                             # (N_ch,) tex for each of the channels to label on the plot
+        self.__dict__["exclusive_idxs"] = exclusive_idxs       # (N_ch,) indices of the exclusive data matching the channel, None if there is no excl. data
+        self.__dict__["group_idxs"] = group_idxs               # (N_ch,) indices of the group each channel uses, i.e. index version of groups
+        self.__dict__["excited"] = excited                     # (N_ch,) True/False of if a channel is identical to another but a different o.a.m.
         self.__dict__["production_idx"] = production_idx       # index of the channel the photon couples to
         self.__dict__["channel_idxs"] = channel_idxs           # indices of channels summed over in R
-        self.__dict__["group_idxs"] = group_idxs               # indices of the group each channel uses, i.e. index version of groups
-        self.__dict__["exclusive_idxs"] = exclusive_idxs       # indices of the exclusive data matching the channel, None if there is no excl. data
         self.__dict__["groups_set"] = groups_set               # set of .groups, order preserved, matches index in group_idx
         self.__dict__["z0"] = z0                               # Blatt-Weisskopf radius parameter
         self.__dict__["penalty"] = penalty                     # Constants for the penalty term
         self.__dict__["latest_CMs"] = latest_CMs               # Store CM path here so can be used with build_CM_filename
+        self.__dict__["exclusive_names"] = exclusive_names                 # (N_ex,) The names of the exclusive sources, expect the same as at least on the of the channels
+        self.__dict__["exc_ownidx"] = exc_ownidx               # (N_ex,) Inversion of exclusive_idx - the tuple of the channel idxs each source refers to
 
     def __setattr__(self, name, value):
         raise AttributeError(
@@ -57,6 +62,10 @@ class ChannelSetup:
     @property
     def N_g(self):
         return len(set(self.groups))
+    
+    @property
+    def N_ex(self):
+        return len(self.exclusive_names)
 
     def __repr__(self):
         fields = ", ".join(f"{f}={getattr(self, f)!r}" for f in self._fields)
@@ -83,7 +92,7 @@ def validate_config(config):
     Raises ValueError with a specific message on failure."""
 
     ## check all top-level keys present
-    for key in ("channels", "resonances", "baseline", "non_resonant", "paths", "plotting", "constants"):
+    for key in ("channels", "resonances", "baseline", "non_resonant", "paths", "plotting", "constants", "fit"):
         if key not in config:
             raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m config is missing required top-level key '{key}'")
 
@@ -94,6 +103,8 @@ def validate_config(config):
     channels_cfg = config["channels"]
     resonances_cfg = config["resonances"]
     non_resonant_cfg = config["non_resonant"]
+    datapath_cfg = config["paths"].get("data_path", None)
+    fitrange_cfg = config["fit"].get("fit_range", {})
 
     ## ---------------------------------------------------------------- channels
     ## check at least 2 channels
@@ -156,18 +167,25 @@ def validate_config(config):
 
     ## ---------------------------------------------------------------- data
     ## check data paths correct format
-    cfg_data_path = config["paths"].get("data_path", None)
-    if not isinstance(cfg_data_path, dict):
+    ## overall a dict:
+    if not isinstance(datapath_cfg, dict):
         raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path must be a dict with keys 'inclusive' and/or 'exclusive' ")
-    cfg_inclusive_path = cfg_data_path.get("inclusive", None) or []
-    if not isinstance(cfg_inclusive_path, list):
+    ## inclsuive is a list:
+    inclusive_cfg = datapath_cfg.get("inclusive", None) or []
+    if not isinstance(inclusive_cfg, list):
         raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.inclusive must be a list of files or empty")
-    cfg_exclusive_path = cfg_data_path.get("exclusive", None) or {}
-    if not isinstance(cfg_exclusive_path, dict):
+    ## exclsuive is a dict:
+    exclusive_cfg = datapath_cfg.get("exclusive", None) or {}
+    if not isinstance(exclusive_cfg, dict):
         raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.exclusive must be a dict with keys of the channel or empty")
-    ## check at least one data path
-    has_inclusive = len(cfg_inclusive_path) > 0
-    has_exclusive = any(paths for paths in cfg_exclusive_path.values())
+    ## exclsuive dict values are list:
+    for mode, paths in exclusive_cfg.items():
+        if paths is not None and not isinstance(paths, list):
+            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.exclusive.{mode} must be a list of files or empty")
+
+    ## and check there is actually some data somewhere
+    has_inclusive = len(inclusive_cfg) > 0
+    has_exclusive = any(paths for paths in exclusive_cfg.values())
     if not (has_inclusive or has_exclusive):
         raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m No data paths found")
     elif not has_inclusive:
@@ -175,13 +193,40 @@ def validate_config(config):
     elif not has_exclusive:
         print(f"\033[1;93m[LOAD INFO]\033[0m No exclusive datafiles found in config")
 
-    ## check the exclusive paths keys correspond to real channels
-    for name, paths in cfg_exclusive_path.items():
-        ## check every exclusive key is an open-charm channel listed in channels
-        if name not in channel_names:
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m exclusive data '{name}' does not match any channel name")
-        if paths is not None and not isinstance(paths, list):
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.exclusive.{name} must be a list of files or empty")
+    ## ---------------------------------------------------------------- exclusive modes <-> channels
+    ## check the exclusive names in the channels have real sources
+    for c in channels_cfg:
+        if c.get("exclusive_name", None) is not None:
+            if c['exclusive_name'] not in exclusive_cfg.keys():
+                raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m Channel {c['name']} has source {c['exclusive_name']} but this is not in the exclusive data modes")
+
+    ## and check the exclusive modes data have a channel assigned
+    for mode, paths in exclusive_cfg.items():
+        has_channel = False
+        for c in channels_cfg:
+            if c.get("exclusive_name", None) == mode:
+                has_channel = True
+                break
+        if not has_channel:
+            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m Exclusive source {mode} has no assigned channels")
+
+    ## ---------------------------------------------------------------- fit_range
+    ## check fit range specified and if not set default to avoid needing to catch it being missing
+    ## from config in the rest of the scripts
+    lohi = ["low", "high"]
+    for lh in lohi:
+        if has_inclusive:
+            if fitrange_cfg.get("inclusive", None) is None:
+                fitrange_cfg["inclusive"] = {}
+            if fitrange_cfg.get("inclusive", {}).get(lh, None) is None:
+                fitrange_cfg["inclusive"][lh] = DEFAULT_FIT_RANGE[lh]
+        if has_exclusive:
+            if fitrange_cfg.get("exclusive", None) is None:
+                fitrange_cfg["exclusive"] = {}
+            for mode in exclusive_cfg.keys():
+                if fitrange_cfg["exclusive"].get(mode, {}).get(lh, None) is None:
+                    fitrange_cfg["exclusive"].setdefault(mode, {})[lh] = DEFAULT_FIT_RANGE[lh]
+
 
     print("\033[1;93m[CONFIG INFO]\033[0m passed validation")
     print("=" * 64)
@@ -199,6 +244,8 @@ def build_channel_setup(config):
     masses2 = np.array([c["mass2"] for c in channels_cfg], dtype=float)
     oam = np.array([c["oam"] for c in channels_cfg], dtype=int)
     tex = [c.get("tex", c["name"]) for c in channels_cfg]
+    exclusive_mode = tuple(c.get("exclusive_name", None) for c in channels_cfg) ## this is the name of exc source channel's information, _names are the set of the names of the source
+    excited = tuple(c.get("excited_channel", False) for c in channels_cfg)
 
     ## find the production channel (expect ee)
     production_idx = next(i for i, c in enumerate(channels_cfg) if c["role"] == "production") # already validated only one production channel
@@ -221,9 +268,11 @@ def build_channel_setup(config):
     ## find who is fitting to an exclusive mode
     ## (if all None that's fine, recall you pass an empty list / dict for inc / exc data and the fitter
     ## decides from this who is present for fitting)
-    exclusive_cfg = config["paths"]["data_path"].get("exclusive", None) or {}
-    exclusive_keys = [name for name, paths in exclusive_cfg.items() if paths]
-    exclusive_idxs = tuple(exclusive_keys.index(n) if n in exclusive_keys else None for n in names) ## names = of the channels
+    exclusive_cfg  = config["paths"]["data_path"].get("exclusive", None) or {}
+    exclusive_names = [name for name, paths in exclusive_cfg.items() if paths]
+    exclusive_idxs = tuple(exclusive_names.index(n) if n in exclusive_names else None for n in exclusive_mode) ## exclusive_name = item in the channel info, one index can be given to multiple channels
+    ## equivalent information as exclusive_ids but inverted to access channels from source rather than source from channel
+    exc_ownidx = [tuple(i_n for i_n in range(len(names)) if exclusive_mode[i_n]==ex) for ex in exclusive_names]
 
     constants = config.get("constants", {})
     ## physics constants
@@ -244,7 +293,7 @@ def build_channel_setup(config):
 
     return ChannelSetup(names=names, masses=masses, masses2=masses2, oam=oam, groups=groups, tex=tex, production_idx=production_idx,
                         channel_idxs=channel_idxs, group_idxs=group_idxs, exclusive_idxs=exclusive_idxs, groups_set=groups_set, z0=z0, 
-                        penalty=penalty, latest_CMs=latest_CMs)
+                        penalty=penalty, latest_CMs=latest_CMs, exclusive_names=exclusive_names, exc_ownidx=exc_ownidx, excited=excited)
 
 
 ## -------------------------------------------------------- LOADING DATA FUNCTIONS
@@ -452,16 +501,17 @@ def load_fit_conditions(path):
                     "oam":            int(tokens["L"]),
                     "coupling_group": tokens["group"].rstrip(","),
                 })
+                if "exc-mode" in tokens.keys():
+                    channels[-1]["exclusive_name"] = tokens["exc-mode"].rstrip(",")
             elif in_data_fitted and line:
                 # format: "inclusive    : 3.69 - 4.85"  or  "D0D0bar      : 3.55 - 4.85"
                 name, value_part = (s.strip() for s in line.split(":", 1))
-                lo_str, hi_str = value_part.split(" - ")
+                lo_str, hi_str = value_part.split("|")[0].split(" - ")
                 rng = {"low": float(lo_str), "high": float(hi_str)}
-                fit_range = conditions["fit"]["fit_range"]
                 if name == "inclusive":
-                    fit_range["inclusive"] = rng
+                    conditions["fit"]["fit_range"]["inclusive"] = rng
                 else:
-                    fit_range.setdefault("exclusive", {})[name] = rng
+                    conditions["fit"]["fit_range"].setdefault("exclusive", {})[name] = rng
             elif line.startswith("z0 value"):
                 # format: "   z0 value (q0 value)       : 3.0 (0.3333)"
                 value_part = line.split(":", 1)[1].strip()

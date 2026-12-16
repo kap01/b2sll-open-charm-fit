@@ -340,9 +340,13 @@ class KMatrixFit:
         if mode == "inclusive":
             return R_model(bare_masses, g, c, baseline, kinematics, self.channel_setup)
         elif mode == "exclusive":
-            if i is None or i > self.channel_setup.N_ch:
-                print(f"\033[1;93m[FITTER ERROR]\033[0m Invalid channel index {i} for using evaluate() with exclusive mode")
-            else:
-                return sigma_model(int(i), bare_masses, g, c, kinematics, self.channel_setup)
+            ## UDATED: changed validation of i as now expect tuple
+            if type(i) is not tuple:
+                print(f"\033[1;93m[FITTER INFO]\033[0m Converting channel idx {i} to tuple to calculate sigma_model...")
+                i = tuple(i)
+            # if i is None or i > self.channel_setup.N_ch: ## NEEDS UPDATE: this validation is for old inputs, decude whether to replace or remove
+            #     print(f"\033[1;93m[FITTER ERROR]\033[0m Invalid channel index {i} for using evaluate() with exclusive mode")
+            # else:
+            return sigma_model(i, bare_masses, g, c, kinematics, self.channel_setup)
         else:
             print(f"\033[1;93m[FITTER ERROR]\033[0m Invalid mode {mode} for using evaluate()")

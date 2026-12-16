@@ -3,6 +3,7 @@ PROJECT_ROOT = "/users/sd22284/b2sll_open_charm/repo/Rratio/kmatrix/src/"
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import numpy as np
+import gc
 from chew_mandelstams import EPSILON, s_threshold, sqrt_func
 from loading import load_cm_vals, build_cm_filename
 
@@ -68,6 +69,8 @@ def Chew_Mandelstamm(s, channel_setup, channel_idx):
     ref_s, ref_cm = load_cm_vals(channel_setup, channel_idx)
     closest_idx = (np.abs(s.real[..., None]-ref_s)).argmin(axis=-1)
     cm_vals = ref_cm[closest_idx]
+    del ref_s, ref_cm
+    gc.collect()
     return cm_vals
 
 ## ------------------------------------------------------------- save kinematics
@@ -206,22 +209,24 @@ def R_model_separated(bare_masses, g, c, baseline, kinematics, setup):
 
 ## ------------------------------------------------------------------ sigma model
 def sigma_model(channel_idx, bare_masses, g, c, kinematics, setup):
-    """Return the born cross section model for a given channel with index
-    channel_idx, general to any channel. Normalisation + notation should
+    """Return the born cross section model for a given set channel with indices
+    listed in, general to any channels. Normalisation + notation should
     be consistent with the R_model. Includes converstion to nb units.
     """
     p0 = setup.production_idx
     M = M_matrix(bare_masses, g, c, setup, kinematics)
-    sigma_res = ( 1/(16*np.pi*kinematics.s)
-                  * (2*setup.oam[channel_idx]+1)/4
-                  * (kinematics.rho[:, channel_idx] / kinematics.rho[:, p0])
-                  * np.abs(M[:, p0, channel_idx]) ** 2
-                )
+    sigma_res = 0.
+    for i_c in channel_idx:
+        sigma_res += ( 1/(16*np.pi*kinematics.s)
+                        * (2*setup.oam[i_c]+1)/4
+                        * (kinematics.rho[:, i_c] / kinematics.rho[:, p0])
+                        * np.abs(M[:, p0, i_c]) ** 2
+                     )
     return sigma_res*hcsq_conversion
 
 def sigma_model_separated(channel_idx, bare_masses, g, c, kinematics, setup):
-    """Return the born cross section model for a given channel with index
-    channel_idx, general to any channel. Normalisation + notation should
+    """Return the born cross section model for a given set channel with indices
+    listed in channel_idx, general to any channels. Normalisation + notation should
     be consistent with the R_model. Includes converstion to nb units.
     """
     p0 = setup.production_idx
@@ -230,9 +235,12 @@ def sigma_model_separated(channel_idx, bare_masses, g, c, kinematics, setup):
     M_bkg    = M_matrix(np.ones_like(bare_masses), np.zeros_like(g), c, setup, kinematics) ## note ones to avoid bad pole behaviour
 
     def _to_sigma(M):
-        return ( 1/(16*np.pi*kinematics.s)
-                    * (2*setup.oam[channel_idx]+1)/4
-                    * (kinematics.rho[:, channel_idx] / kinematics.rho[:, p0])
-                    * np.abs(M[:, p0, channel_idx]) ** 2
-                    ) * hcsq_conversion
+        sigma_res = 0.
+        for i_c in channel_idx:
+            sigma_res += ( 1/(16*np.pi*kinematics.s)
+                            * (2*setup.oam[i_c]+1)/4
+                            * (kinematics.rho[:, i_c] / kinematics.rho[:, p0])
+                            * np.abs(M[:, p0, i_c]) ** 2
+                         ) * hcsq_conversion
+        return sigma_res
     return _to_sigma(M_total), _to_sigma(M_res), _to_sigma(M_bkg)

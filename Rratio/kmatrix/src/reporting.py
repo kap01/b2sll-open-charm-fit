@@ -3,7 +3,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
-from os import devnull
 
 ## suppress warnings about the complex numbers as we have to drop the complex
 ## property to plot them
@@ -59,7 +58,7 @@ def limit_warning(m, param_spec):
             print(f"              parameter {name} has converged at upper limit {result}")
     return
 
-def save_conditions(param_spec, setup, limits, out_txt=None):
+def save_conditions(param_spec, setup, limits, inc_data=None, exc_data=None, out_txt=None):
     """Write a record of what a fit was actually run with: starting values
     and limits for every free parameter, and the channel / coupling-group
     setup. Meant to be called alongside report() so a fit's *inputs* are
@@ -75,25 +74,31 @@ def save_conditions(param_spec, setup, limits, out_txt=None):
     lines.append("")
 
     lines.append("-- data fitted --")
-    if "inclusive" in limits:
-        lines.append(f"   inclusive    : {limits['inclusive']['low']} - {limits['inclusive']['high']}")
-    for i, name in enumerate(setup.names):
-        if setup.exclusive_idxs[i] is not None:
-            rng = limits.get("exclusive", {}).get(name, DEFAULT_FIT_RANGE)
-            rng_str = f"{rng['low']} - {rng['high']}" 
-            lines.append(f"   {name:12s} : {rng_str}")
+
+    # if "inclusive" in limits:
+    if inc_data is not None:
+        lines.append(f"   {'inclusive':{' '}<10}    : {limits['inclusive']['low']:{' '}<5} - {limits['inclusive']['high']:{' '}<5}  |  {len(inc_data[0]):{' '}<7} datapoints")
+                    #  f"{limits.get('inclusive', DEFAULT_FIT_RANGE).get('low', DEFAULT_FIT_RANGE['low'])} - "
+                    #  f"{limits.get('inclusive', DEFAULT_FIT_RANGE).get('high', DEFAULT_FIT_RANGE['high'])}   | "
+                    #  f"{len(inc_data[0])} events")
+    if exc_data is not None:
+        for i_ex, (i_channels, data) in enumerate(exc_data.items()):
+            # rng = limits.get("exclusive", {}).get(name, DEFAULT_FIT_RANGE)
+            lines.append(f"   {setup.exclusive_names[i_ex]:{' '}<10}    : {limits['exclusive'][setup.exclusive_names[i_ex]]['low']:{' '}<5} - {limits['exclusive'][setup.exclusive_names[i_ex]]['high']:{' '}<5}  |  {len(data[0]):{' '}<7} datapoints")
     lines.append("")
 
     lines.append("-- channels --")
-    for i, name in enumerate(setup.names):
-        if i == setup.production_idx:
+    for i_c, name in enumerate(setup.names):
+        if i_c == setup.production_idx:
             role = "production"
-        elif i in setup.channel_idxs:
+        elif i_c in setup.channel_idxs:
             role = "open-charm"
         else:
             role = "closed"
-        lines.append(f"   [{i}] {name:12s} mass={setup.masses[i]:.6f}  L={setup.oam[i]}  "
-                      f"group={setup.groups[i]:8s} ({role})")
+        line = f"   [{i_c:{' '}<3}]{name:12s} mass={setup.masses[i_c]:.6f}  L={setup.oam[i_c]}  group={setup.groups[i_c]:8s} ({role})"
+        if setup.exclusive_idxs[i_c] is not None:
+            line+=f"  exc-mode={setup.exclusive_names[setup.exclusive_idxs[i_c]]}"
+        lines.append(line)
     lines.append("")
  
     groups = []
@@ -130,7 +135,7 @@ def report(m, fit_status, param_spec, inc_data, exc_data, out_txt=None):
     lines = [
         "=" * 66,
         f" Fit status   : {fit_status}    - {dict_fit_status[fit_status]}",
-        f" chi2         : {m.fval:.2f}",
+        f" chi2         :{m.fval:.2f}",
         f" ndf          : {ndf}   (N = {len_x}, free params = {m.nfit})",
         f" chi2 / ndf   : {m.fval/ndf:.3f}",
         "-" * 66,
@@ -150,13 +155,13 @@ def report(m, fit_status, param_spec, inc_data, exc_data, out_txt=None):
         print(f"\033[1;93m[REPORT INFO]\033[0m fit result saved to {out_txt}")
 
 
-def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None, data_only=False):
+def make_plot(m, param_spec, setup, config, mode, exc_idx=None, out_pdf=None, data_only=False):
     ## function for extracting the mode / channel
     def _select_mode(block):  ## pick this mode's (and channel's) entry from a split config block
-        return block.get(mode, None) if mode == "inclusive" else block.get(mode, {}).get(name, {})
+        return block.get(mode, {}) if mode == "inclusive" else block.get(mode, {}).get(name, {})
 
     ## extract a minimal config for the mode / channel:
-    name = setup.names[channel_idx] if channel_idx is not None else None
+    name = setup.exclusive_names[exc_idx] if exc_idx is not None else None
     plot_cfg = {}
     for key, value in config["plotting"].items():
         if isinstance(value, dict) and mode in value:   ## split by mode, e.g. limits, source_tex and see if in/exclusive is a key
@@ -172,7 +177,7 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
     if mode == "inclusive":
         model = lambda kin: R_model_separated(bare_masses, g, c, baseline, kin, setup)
     else:
-        model = lambda kin: sigma_model_separated(channel_idx, bare_masses, g, c, kin, setup)
+        model = lambda kin: sigma_model_separated(setup.exc_ownidx[exc_idx], bare_masses, g, c, kin, setup)
 
     ## fit limits variables for ease
     plot_lo = plot_cfg["limits"].get("low", None) ##  if plot_cfg["limits"] is not None else None
@@ -242,8 +247,8 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
                     elinewidth=0.8, capsize=1.5, zorder=50, label="data ({source})".format(source=this_sourcetex))
    
 
-    plot_baseline = baseline if mode is "inclusive" else 0.
-    leg_baseline  = "light-quark baseline" if mode is "inclusive" else None
+    plot_baseline = baseline if mode=="inclusive" else 0.
+    leg_baseline  = "light-quark baseline" if mode=="inclusive" else None
     ax.plot(grid, [plot_baseline]*len(grid), ":", color="mediumvioletred", lw=1.2, label=leg_baseline)
     if not data_only:
         ##  - plot the model
@@ -251,8 +256,12 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
         ax.plot(grid, Rres, "--", color="mediumpurple", lw=1.3, label=r"resonant contribution")
         ax.plot(grid, Rtot, "-", color="deeppink", lw=2.1, zorder=60, label=r"Fit result")
         ## plot the fit limits
-        ax.axvline(plot_cfg["fit_range"]["low"], color='black', lw=1.2, ls='dotted', label='fit limit')
-        ax.axvline(plot_cfg["fit_range"]["high"], color='black', lw=1.2, ls='dotted')
+        limitlabel = 'fit limit'
+        if plot_cfg["fit_range"]["low"] > plot_lo:
+            ax.axvline(plot_cfg["fit_range"]["low"], color='black', lw=1.2, ls='dotted', label=limitlabel)
+            limitlabel = None
+        if plot_cfg["fit_range"]["high"] < plot_hi:
+            ax.axvline(plot_cfg["fit_range"]["high"], color='black', lw=1.2, ls='dotted', label=limitlabel)
 
     ax.set_xlim(plot_lo, plot_hi)
     ymin, ymax = ax.get_ylim()
@@ -261,13 +270,15 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
     ax.set_ylim(ymin, ymax)
     # ax.set_ylim(1.85, 5.4) ## to match prev code
 
-    channel_idxs = [channel_idx] if channel_idx is not None else setup.channel_idxs
+    channel_idxs = setup.exc_ownidx[exc_idx] if exc_idx is not None else range(setup.N_ch) ##setup.channel_idxs
     zorder=0
     first_loop=True
-    for i in channel_idxs: ## don't know where the ee (i.e. non-o-c) channels are
-        m_threshold = setup.masses[i] + setup.masses2[i]
+    for i_c in channel_idxs: ## don't know where the ee (i.e. non-o-c) channels are
+        m_threshold = setup.masses[i_c] + setup.masses2[i_c]
         if (m_threshold<plot_lo) or (m_threshold>plot_hi):
-            print(f"\033[1;93m[REPORT INFO]\033[0m channel {i} with threshold {m_threshold} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
+            print(f"\033[1;93m[REPORT INFO]\033[0m Channel {i_c} ({setup.names[i_c]}) with threshold {m_threshold} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
+        elif setup.excited[i_c]:
+            print(f"\033[1;93m[REPORT INFO]\033[0m Channel {i_c} ({setup.names[i_c]}) is an a channel with same mass, different l, omitting from plot")
         else:
             ax.axvline(m_threshold, color="deepskyblue", ls="-.", lw=0.9, zorder=zorder)
             y_pos = ax.get_ylim()[1] * 0.953
@@ -275,7 +286,7 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
                 if m_threshold-m_threshold_prev < 0.01:
                     y_pos -= 0.27
             ax.text(
-                m_threshold, y_pos, setup.tex[i], rotation='vertical',
+                m_threshold, y_pos, setup.tex[i_c], rotation='vertical',
                 ha="center", va="center", fontsize=9, color="deepskyblue",
                 bbox=dict(facecolor="white", edgecolor="none", pad=0.5), zorder=zorder
             )
@@ -284,14 +295,14 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
         zorder+=1
 
     mass_names = {param_spec.names[i] for i in param_spec.res_mass_idx}
-    for name, val in zip(param_spec.names, par):
-        if name in mass_names:
+    for param, val in zip(param_spec.names, par):
+        if param in mass_names:
             if (val<plot_lo) or (val>plot_hi):
-                print(f"\033[1;93m[REPORT INFO]\033[0m resonance {name} with {val} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
+                print(f"\033[1;93m[REPORT INFO]\033[0m resonance {param} with {val} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
             else:
                 ax.axvline(val, color="yellowgreen", ls="--", lw=0.8, zorder=zorder)
                 ax.text(
-                    val, ax.get_ylim()[1] * 0.99,"$"+name+"$", 
+                    val, ax.get_ylim()[1] * 0.99,"$"+param+"$", 
                     ha="center", va="top", fontsize=11, color="yellowgreen",
                     bbox=dict(facecolor="white", edgecolor="none", pad=1), zorder=zorder
                 )
@@ -302,8 +313,10 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
         ax.set_title(f"Coupled-channel K-matrix fit ({setup.N_ch} channels, "
                         f"{len(param_spec.res_mass_idx)} resonances)")
     elif mode == "exclusive":
-        ax.set_ylabel(r"$\sigma^{Born}(ee \to "+setup.tex[channel_idx].strip("$")+r")$ / nb")
-        ax.set_title(r"$ee \to "+setup.tex[channel_idx].strip("$")+r"$"+f" : coupled-channel K-matrix fit ({setup.N_ch} channels, "
+        # ax.set_ylabel(r"$\sigma^{Born}(ee \to "+setup.tex[channel_idx].strip("$")+r")$ / nb")
+        ax.set_ylabel(r"$\sigma^{Born}$ / nb")
+        fs_tex = ",".join(setup.tex[i_c].replace('$', '') for i_c in setup.exc_ownidx[exc_idx] if not setup.excited[i_c]) ## stack all final states
+        ax.set_title(r"$ee \to "+fs_tex+r"$"+f" : coupled-channel K-matrix fit ({setup.N_ch} channels, "
                         f"{len(param_spec.res_mass_idx)} resonances)")
     ax.legend(loc="upper right")
 
@@ -331,6 +344,7 @@ def make_plot(m, param_spec, setup, config, mode, channel_idx=None, out_pdf=None
     if out_pdf is not None:
         fig.savefig(out_pdf, bbox_inches='tight')
         print(f"\033[1;93m[REPORT INFO]\033[0m plot saved to {out_pdf}")
+        plt.close(fig)
         return None
     else:
         return fig
@@ -429,6 +443,7 @@ def nonresonant_plot(m, param_spec, setup, config, vmax=None, out_pdf=None):
     if out_pdf is not None:
         fig.savefig(out_pdf, bbox_inches='tight')
         print(f"\033[1;93m[REPORT INFO]\033[0m coupling plot saved to {out_pdf}")
+        plt.close(fig)
         return None
     else:
         return fig
@@ -455,7 +470,7 @@ def plot_covariance(m, param_spec, out_pdf=None):
     im = ax.imshow(corr, cmap=my_cmap, vmin=-vlim, vmax=vlim)
  
     ax.set_xticks(range(n))
-    ax.set_xticklabels(names, rotation=90, fontsize=8)
+    ax.set_xticklabels(names, rotate=45, fontsize=8)
     ax.set_yticks(range(n))
     ax.set_yticklabels(names, fontsize=8)
  
@@ -465,6 +480,7 @@ def plot_covariance(m, param_spec, out_pdf=None):
     if out_pdf is not None:
         fig.savefig(out_pdf, bbox_inches='tight')
         print(f"\033[1;93m[REPORT INFO]\033[0m correlation plot saved to {out_pdf}")
+        plt.close(fig)
         return None
     else:
         return fig
