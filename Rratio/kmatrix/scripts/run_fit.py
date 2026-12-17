@@ -24,7 +24,7 @@ from fitting   import build_parameter_spec, KMatrixFit
 from reporting import *
 
 if __name__ == "__main__":
-    CONFIG_FILE = USER_PATH + "kmatrix/config/safe_config.yml"
+    CONFIG_FILE = USER_PATH + "kmatrix/config/start_at_fit_96.yml"
 
     config = load_config(CONFIG_FILE)
     try:
@@ -43,7 +43,6 @@ if __name__ == "__main__":
 
     ## load the data - note structured to catch any generic error in loading the data
     ##                 and not run the fit, not just about the actual load of each file
-    nEvents = 0
     inclusive_datafiles = config["paths"]["data_path"].get("inclusive") or [] ## [USER_PATH+p for p in config["paths"]["data_path"].get("inclusive") or []]
     exclusive_datafiles = {name: paths for name, paths in (config["paths"]["data_path"].get("exclusive") or {}).items()  if paths} ##[[USER_PATH + p for p in paths] for paths in (config["paths"]["data_path"].get("exclusive") or {}).values()]
     if len(inclusive_datafiles) > 0:
@@ -51,7 +50,6 @@ if __name__ == "__main__":
             inclusive_datafiles_full = [USER_PATH+p for p in inclusive_datafiles]
             fr = config['fit'].get('fit_range', {}).get('inclusive', None)
             inc_data = load_data(inclusive_datafiles_full, config['fit']['fit_range']['inclusive'], return_id=False)
-            nEvents += len(inc_data[0])
         except ValueError as e:
             print(e)
             raise SystemExit(1)
@@ -69,17 +67,12 @@ if __name__ == "__main__":
                 fit_range = config['fit']['fit_range'].get('exclusive', {}).get(exc_name, None)
                 this_data = load_data(exclusive_datafiles_full, fit_range, return_id=False)
                 exc_data[i_ex] = this_data
-                nEvents += len(this_data[0])
         except ValueError as e:
             print(e)
             raise SystemExit(1)
     else:
         exc_data = None
 
-    ## get the number of datapoints
-    # nEvents = len(inc_data[0]) if inc_data is not None else 0
-    # for _, data in (exc_data.items() or {}):
-    #     nEvents += len(data[0]) or 0
 
     ## setup fitter
     fit_cfg = config.get("fit", {})
@@ -96,10 +89,10 @@ if __name__ == "__main__":
     save_conditions(param_spec, setup, config['fit']['fit_range'], fitter.n_points, out_txt=f"{today}/{outfolder}/fit_conditions.txt")
 
     ## run the fit!
-    # best = fitter.run(n_starts=fit_cfg.get("n_starts", 6),   ## execute the multi-start MIGRAD loop
-    #                    seed=fit_cfg.get("seed", 1),
-    #                    jitter=fit_cfg.get("jitter"))
-    best = fitter.new_minuit()
+    best = fitter.run(n_starts=fit_cfg.get("n_starts", 6),   ## execute the multi-start MIGRAD loop
+                       seed=fit_cfg.get("seed", 1),
+                       jitter=fit_cfg.get("jitter"))
+    # best = fitter.new_minuit()
 
     ## sanity check - is the complex part of the total PDF = 0?
     if inc_data is not None:
@@ -120,15 +113,18 @@ if __name__ == "__main__":
     bare_masses, g, c, baseline = param_spec.unpack(par)
     max_coupling = max(np.nanmax(abs(g)), np.nanmax(abs(c)))
 
+    ## calculate the current fval per mode for reporting:
+    cost_breakdown = fitter.cost.breakdown(par)
+
     ## save output                       
     # save_conditions(param_spec, setup, config['fit']['fit_range'], inc_data=inc_data, exc_data=exc_data, out_txt=f"{today}/{outfolder}/fit_conditions.txt")
-    report(best, fitter.status, fitter.n_points, param_spec, out_txt=f"{today}/{outfolder}/fit_result.txt")
+    report(best, fitter.status, fitter.n_points, cost_breakdown, param_spec, out_txt=f"{today}/{outfolder}/fit_result.txt")
     limit_warning(best, param_spec) ## after the above function as report is a big chunk of text in the terminal
     if inc_data is not None:
-        make_plot(best, param_spec, setup, config, mode="inclusive", out_pdf=f"{today}/{outfolder}/fit_result_inclusive.pdf")
+        make_plot(best, param_spec, setup, config, mode="inclusive", n_points=fitter.n_points, cost_breakdown=cost_breakdown, out_pdf=f"{today}/{outfolder}/fit_result_inclusive.pdf")
     if exc_data is not None:
         for i_ex in exc_data.keys(): ##range(setup.N_ex): ##
-            make_plot(best, param_spec, setup, config, mode="exclusive", exc_idx=i_ex, out_pdf=f"{today}/{outfolder}/fit_result_exclusive_{setup.exclusive_names[i_ex]}.pdf")
+            make_plot(best, param_spec, setup, config, mode="exclusive", n_points=fitter.n_points, cost_breakdown=cost_breakdown, exc_idx=i_ex, out_pdf=f"{today}/{outfolder}/fit_result_exclusive_{setup.exclusive_names[i_ex]}.pdf")
     couplings_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{today}/{outfolder}/couplings.pdf")
     nonresonant_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{today}/{outfolder}/nonresonant.pdf")
     plot_covariance(best, param_spec, out_pdf=f"{today}/{outfolder}/correlations.pdf")
