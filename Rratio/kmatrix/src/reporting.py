@@ -144,9 +144,9 @@ def report(m, fit_status, n_points, cost_breakdown, param_spec, out_txt=None):
     lines = [
         "=" * 66,
         f" Fit status   : {fit_status}    - {dict_fit_status[fit_status]}",
-        f" chi2         : xxx", ##{m.fval:.2f}",
+        f" chi2         : {m.fval:.2f}",
         f" ndf          : {ndf}   (N = {n_points['total']}, free params = {m.nfit})",
-        f" chi2 / ndf   : xxx", ##{m.fval/ndf:.3f}",
+        f" chi2 / ndf   : {m.fval/ndf:.3f}",
         "-" * 66,
     ]
 
