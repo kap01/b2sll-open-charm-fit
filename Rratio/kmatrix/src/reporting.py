@@ -134,21 +134,29 @@ def save_conditions(param_spec, setup, limits, n_points, out_txt=None):
     else:
         print(text)
 
-def report(m, fit_status, n_points, param_spec, out_txt=None):
+def report(m, fit_status, n_points, cost_breakdown, param_spec, out_txt=None):
     # len_x = len(inc_data[0]) if inc_data is not None else 0
     # for name, data in (exc_data.items() or {}):
     #     len_x += len(data[0]) or 0
-    len_x = n_points["total"]
+    # len_x = n_points["total"]
 
-    ndf = len_x - m.nfit
+    ndf = n_points["total"] - m.nfit
     lines = [
         "=" * 66,
         f" Fit status   : {fit_status}    - {dict_fit_status[fit_status]}",
         f" chi2         : xxx", ##{m.fval:.2f}",
-        f" ndf          : {ndf}   (N = {len_x}, free params = {m.nfit})",
+        f" ndf          : {ndf}   (N = {n_points['total']}, free params = {m.nfit})",
         f" chi2 / ndf   : xxx", ##{m.fval/ndf:.3f}",
         "-" * 66,
     ]
+
+    for mode in n_points.keys():
+        if mode == "total":
+            continue
+        lines.append(f" {mode:<10} : chi2 = {cost_breakdown[mode]:>10.2f} / {n_points[mode]:>5} points = {cost_breakdown[mode]/n_points[mode]:>8.3f}")
+    lines.append(f" {'penalty':<10} : chi2 = {cost_breakdown['penalty']}")
+    lines.append("-"*66)
+
     for name in param_spec.names:
         if m.fixed[name]: ## don't report a meaningless error on a fixed parameter
             lines.append(f"   {name:14s} = {m.values[name]:+9.4f}      ------")
@@ -164,7 +172,7 @@ def report(m, fit_status, n_points, param_spec, out_txt=None):
         print(f"\033[1;93m[REPORT INFO]\033[0m fit result saved to {out_txt}")
 
 
-def make_plot(m, param_spec, setup, config, mode, exc_idx=None, out_pdf=None, data_only=False):
+def make_plot(m, param_spec, setup, config, mode, exc_idx=None, n_points={}, cost_breakdown={}, out_pdf=None, data_only=False):
     ## function for extracting the mode / channel
     def _select_mode(block):  ## pick this mode's (and channel's) entry from a split config block
         return block.get(mode, {}) if mode == "inclusive" else block.get(mode, {}).get(name, {})
@@ -347,6 +355,12 @@ def make_plot(m, param_spec, setup, config, mode, exc_idx=None, out_pdf=None, da
     #     axis[0].annotate(fval_annotation, (0.98,0.97), xycoords='axes fraction', va='top', ha='right', fontsize=13)
     # except TypeError:
     #     print(f"\033[1;93m[REPORT WARNING]\033[0m Unable to find fit quality metrics from minuit object, omitting annotation")
+    key = "inclusive" if mode == "inclusive" else name
+    if not data_only and n_points.get(key) and key in cost_breakdown:
+        fval_annotation = (r"  $\chi^{2}$     : " + f"{cost_breakdown[key]:.2f}\n"
+                        + r"$\chi^{2}$/N :    " + f"{cost_breakdown[key]/n_points[key]:.2f}")
+        axis[0].annotate(fval_annotation, (0.98,0.03), xycoords='axes fraction', va='bottom', ha='right', fontsize=13)
+
 
     fig.subplots_adjust(left=0.08, right=0.98, top=0.94, bottom=0.08, hspace=0.06)
 

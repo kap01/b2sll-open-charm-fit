@@ -67,9 +67,9 @@ def vertex_factor(vfs):
 
 def Chew_Mandelstamm(s, channel_setup, channel_idx):
     ref_s, ref_cm = load_cm_vals(channel_setup, channel_idx)
-    if np.nanmax(s) > np.nanmax(ref_s):
+    if np.nanmax(s.real) > np.nanmax(ref_s):
         raise ValueError(f"\033[1;93m[PHYSICS ERROR]\033[0m Data point {np.nanmax(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with max {np.nanmax(ref_s)}")
-    if np.nanmin(s) < np.nanmin(ref_s):
+    if np.nanmin(s.real) < np.nanmin(ref_s):
         raise ValueError(f"\033[1;93m[PHYSICS ERROR]\033[0m Data point {np.nanmin(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with max {np.nanmin(ref_s)}")
     closest_idx = (np.abs(s.real[..., None]-ref_s)).argmin(axis=-1)
     cm_vals = ref_cm[closest_idx]

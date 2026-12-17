@@ -122,6 +122,10 @@ if __name__ == "__main__":
             if param_spec.limits[i] != "FIXED":
                 this_err = floor if this_err < floor else this_err
                 this_val_jittered = jitterer.normal(loc=this_val, scale=this_err)
+                if this_val_jittered < param_spec.limits[i][0]:
+                    this_val_jittered = param_spec.limits[i][0]
+                elif this_val_jittered > param_spec.limits[i][1]:
+                    this_val_jittered = param_spec.limits[i][1]
                 param_spec.start[i] = this_val_jittered
 
     ## set up the fit, it will never know about the jittering, just treat as a normal fit
@@ -165,7 +169,7 @@ if __name__ == "__main__":
     cost_breakdown = fitter.cost.breakdown(par)
 
     ## save output                       
-    report(best,fitter.n_points, cost_breakdown, param_spec, out_txt=f"{outfolder}/fit_result.txt")
+    report(best, fitter.status, fitter.n_points, cost_breakdown, param_spec, out_txt=f"{outfolder}/fit_result.txt")
     limit_warning(best, param_spec) ## after the above function as report is a big chunk of text in the terminal
     if inc_data is not None:
         make_plot(best, param_spec, setup, config, mode="inclusive", n_points=fitter.n_points, cost_breakdown=cost_breakdown, out_pdf=f"{outfolder}/fit_result_inclusive.pdf")
