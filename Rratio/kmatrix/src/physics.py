@@ -67,6 +67,10 @@ def vertex_factor(vfs):
 
 def Chew_Mandelstamm(s, channel_setup, channel_idx):
     ref_s, ref_cm = load_cm_vals(channel_setup, channel_idx)
+    if np.nanmax(s) > np.nanmax(ref_s):
+        raise ValueError(f"\033[1;93m[PHYSICS ERROR]\033[0m Data point {np.nanmax(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with max {np.nanmax(ref_s)}")
+    if np.nanmin(s) < np.nanmin(ref_s):
+        raise ValueError(f"\033[1;93m[PHYSICS ERROR]\033[0m Data point {np.nanmin(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with max {np.nanmin(ref_s)}")
     closest_idx = (np.abs(s.real[..., None]-ref_s)).argmin(axis=-1)
     cm_vals = ref_cm[closest_idx]
     del ref_s, ref_cm
@@ -122,7 +126,7 @@ def precompute_kinematics(sqrt_s, setup):
         q_arr[:, k]     = q
         rho[:, k]       = phsp_function(sqrt_s, q)
         n[:, k, k]      = vertex_factor(vertex_factor_sq(q, q2, l, z0)) ## diagonal matrix
-        Sigma[:, k, k]  = Chew_Mandelstamm(s, setup, k)  ## diagonal matrix
+        Sigma[:, k, k]  = Chew_Mandelstamm(sqrt_s, setup, k)  ## diagonal matrix
         del m1, m2, l, q2, q ## variables to be used again next iteration
  
     print("               ... finished calculation")
