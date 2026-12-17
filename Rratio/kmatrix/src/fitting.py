@@ -91,10 +91,10 @@ class ParameterSpec:
         return "coupling"
 
 
-def build_parameter_spec(config, channel_setup):
+def build_parameter_spec(config, setup):
     """Build a ParameterSpec from config['resonances'] / config['continuum'], 
-    (config['channels'] contains no fit parameters and are contained in channel_setup 
-    object channel_setup)."""
+    (config['channels'] contains no fit parameters and are contained in setup 
+    object setup)."""
 
     names, start, limits = [], [], []
 
@@ -127,7 +127,7 @@ def build_parameter_spec(config, channel_setup):
     res_coupling_idx = []
     for gmap in res_group_idx:
         row = []
-        for ch_group in channel_setup.groups:
+        for ch_group in setup.groups:
             if ch_group not in gmap:
                 raise ValueError(f"resonance is missing a coupling for group '{ch_group}'")
             row.append(gmap[ch_group])
@@ -135,12 +135,12 @@ def build_parameter_spec(config, channel_setup):
 
     ## - extract the non resonant contribution matrix elements, c_ij
     nonres_cfg = config["non_resonant"] ## remember is already validated
-    non_res_idx = [[None]*channel_setup.N_ch for _ in range(channel_setup.N_ch)]
-    for i in range(channel_setup.N_ch):
-        i_group = channel_setup.group_idxs[i] ## convert channel idx -> group idx
+    non_res_idx = [[None]*setup.N_ch for _ in range(setup.N_ch)]
+    for i in range(setup.N_ch):
+        i_group = setup.group_idxs[i] ## convert channel idx -> group idx
         # print(">>> >>>", i, " -> ", i_group)
         for j in range(i+1):   # expect lower triangle; j <= i
-            j_group = channel_setup.group_idxs[j] ## convert channel idx -> group idx
+            j_group = setup.group_idxs[j] ## convert channel idx -> group idx
             if i_group < j_group: ## if channels in an order such that it needs thes symmetric part of the matrix:
                 temp = i_group
                 i_group = j_group
@@ -175,73 +175,92 @@ class AsymChi2:
     """chi2 with asymmetric errors: sigma = eyh where model >= data else eyl."""
     errordef = Minuit.LEAST_SQUARES
 
-    def __init__(self, inc_data, exc_data, param_spec, channel_setup):
+    def __init__(self, inc_data, exc_data, param_spec, setup):
         # self.x, self.y, self.eyl, self.eyh = x, y, eyl, eyh
         self.param_spec = param_spec
-        self.setup = channel_setup
+        self.setup = setup
         ## data:
         self.has_inc = True if inc_data is not None else False
         if self.has_inc:## left un-suffixed for minimum changes
             self.x, self.y, self.eyl, self.eyh = inc_data
-            self.kinematics = precompute_kinematics(self.x, channel_setup)
+            self.kinematics = precompute_kinematics(self.x, setup)
         self.has_exc = True if exc_data is not None else False
         if self.has_exc:
             self.x_ex, self.y_ex, self.eyl_ex, self.eyh_ex = {}, {}, {}, {}
             self.kinematics_exc = {}
             for i_e, e in exc_data.items():
                 self.x_ex[i_e], self.y_ex[i_e], self.eyl_ex[i_e], self.eyh_ex[i_e] = e
-                self.kinematics_exc[i_e] = precompute_kinematics(self.x_ex[i_e], channel_setup)
+                self.kinematics_exc[i_e] = precompute_kinematics(self.x_ex[i_e], setup)
         ## penalty term:
-        self.penalty_sqrt_s  = channel_setup.penalty["s"]
-        self.penalty_r_max   = channel_setup.penalty["R_max"]
-        self.penalty_sigma   = channel_setup.penalty["R_err"]
-        self.penalty_weight   = channel_setup.penalty["weight"]
-        self.kinematics_penalty = precompute_kinematics(np.array([self.penalty_sqrt_s]), channel_setup)
+        self.penalty_sqrt_s  = setup.penalty["s"]
+        self.penalty_r_max   = setup.penalty["R_max"]
+        self.penalty_sigma   = setup.penalty["R_err"]
+        self.penalty_weight   = setup.penalty["weight"]
+        self.kinematics_penalty = precompute_kinematics(np.array([self.penalty_sqrt_s]), setup)
+
+
+    @staticmethod
+    def _data_chi2(model, y, eyl, eyh):
+        """chi2 of one data source, inf if the model is not finite."""
+        if not np.all(np.isfinite(model)):
+            return np.inf
+        model = model.real ## use real part only, imag should be 0 anyway
+        sigma = np.where(model >= y, eyh, eyl)
+        return np.sum(((model - y) / sigma) ** 2)
+
+    def breakdown(self, par):
+        """Contributions to the cost function at par, as {source: chi2}
+        Sources are 'inclusive', each exclusive source, and 'penalty'"""
+        bare_masses, g, c, baseline = self.param_spec.unpack(par)
+        parts = {}
+
+        if self.has_inc:
+            model = R_model(bare_masses, g, c, baseline, self.kinematics, self.setup)
+            parts["inclusive"] = self._data_chi2(model, self.y, self.eyl, self.eyh)
+
+        if self.has_exc:
+            for i_ex in self.x_ex.keys():
+                model = sigma_model(self.setup.exc_ownidx[i_ex], bare_masses, g, c, self.kinematics_exc[i_ex], self.setup)
+                parts[self.setup.exclusive_names[i_ex]] = self._data_chi2(model, self.y_ex[i_ex], self.eyl_ex[i_ex], self.eyh_ex[i_ex])
+
+        ## penalty term - can be applied even if we're not fitting the R model:
+        r_limit = R_model(bare_masses, g, c, baseline, self.kinematics_penalty, self.setup)
+        r_limit = r_limit[0].real ## 1 element array and only want real part
+        penalty = 0.
+        if r_limit > self.penalty_r_max:
+            penalty = self.penalty_weight*(((r_limit - self.penalty_r_max) / self.penalty_sigma) ** 2)
+        parts["penalty"] = penalty
+
+        return parts
 
     def __call__(self, par):
-        bare_masses, g, c, baseline = self.param_spec.unpack(par)
-        chi2 = 0.
-        #### - inclusive model:
-        if self.has_inc:
-            m = R_model(bare_masses, g, c, baseline, self.kinematics, self.setup)
-            if not np.all(np.isfinite(m)):
-                return 1e12
-            sigma = np.where(m.real >= self.y, self.eyh, self.eyl)
-            chi2 += np.sum(((m.real - self.y) / sigma) ** 2) ## use real part only, m.imag should be 0 anyway
-
-        #### - exclusive model:
-        if self.has_exc:
-            for i in self.x_ex.keys(): ## all the y_ex, kinematics_exc etc should have the keys
-                m = sigma_model(i, bare_masses, g, c, self.kinematics_exc[i], self.setup)
-                if not np.all(np.isfinite(m)):
-                    return 1e12
-                sigma = np.where(m.real >= self.y_ex[i], self.eyh_ex[i], self.eyl_ex[i])
-                chi2 += np.sum(((m.real - self.y_ex[i]) / sigma) ** 2) ## use real part only, m.imag should be 0 anyway
-              
-        ## penalty term - can be applied even if we're not fitting the R model:
-        r_limit = R_model(bare_masses, g, c, baseline,
-                    self.kinematics_penalty, self.setup)
-        r_limit = r_limit[0].real ## 1 element array and only want real part
-        if r_limit > self.penalty_r_max:
-            chi2 += self.penalty_weight*(((r_limit - self.penalty_r_max) / self.penalty_sigma) ** 2)
-
-        return chi2
+        chi2 = sum(v for v in self.breakdown(par).values())
+        return chi2 if np.isfinite(chi2) else 1e12
 
 
 ## ------------------------------------------------------------------ fit driver
 class KMatrixFit:
     """Separates configuring the fit (setup) from executing it (run)."""
 
-    def __init__(self, inc_data, exc_data, param_spec, channel_setup):
+    def __init__(self, inc_data, exc_data, param_spec, setup):
         # self.x, self.y, self.eyl, self.eyh = data
         self.inc_data = inc_data
         self.exc_data = exc_data
         self.param_spec = param_spec
-        self.channel_setup = channel_setup
-        # self.cost = AsymChi2(self.x, self.y, self.eyl, self.eyh, param_spec, channel_setup)
-        self.cost = AsymChi2(inc_data, exc_data, param_spec, channel_setup)
+        self.setup = setup
+        # self.cost = AsymChi2(self.x, self.y, self.eyl, self.eyh, param_spec, setup)
+        self.cost = AsymChi2(inc_data, exc_data, param_spec, setup)
         self.minuit = None
         self.status = None
+        ## - store number of data points separated by category, useful later
+        self.n_points = {}
+        if inc_data is not None:
+            self.n_points["inclusive"] = len(inc_data[0])
+        if exc_data is not None:
+            for i_ex, data in exc_data.items(): ## keyed by tuple of channel idxs
+                name = setup.exclusive_names[i_ex]
+                self.n_points[name] = len(data[0])
+        self.n_points["total"] = sum(n for n in self.n_points.values())
 
     def new_minuit(self, start=None):
         start = self.param_spec.start if start is None else start
@@ -336,17 +355,17 @@ class KMatrixFit:
             return
         par = [self.minuit.values[name] for name in self.param_spec.names]
         bare_masses, g, c, baseline = self.param_spec.unpack(par)
-        kinematics = precompute_kinematics(sqrt_s, self.channel_setup)
+        kinematics = precompute_kinematics(sqrt_s, self.setup)
         if mode == "inclusive":
-            return R_model(bare_masses, g, c, baseline, kinematics, self.channel_setup)
+            return R_model(bare_masses, g, c, baseline, kinematics, self.setup)
         elif mode == "exclusive":
             ## UDATED: changed validation of i as now expect tuple
             if type(i) is not tuple:
                 print(f"\033[1;93m[FITTER INFO]\033[0m Converting channel idx {i} to tuple to calculate sigma_model...")
                 i = tuple(i)
-            # if i is None or i > self.channel_setup.N_ch: ## NEEDS UPDATE: this validation is for old inputs, decude whether to replace or remove
+            # if i is None or i > self.setup.N_ch: ## NEEDS UPDATE: this validation is for old inputs, decude whether to replace or remove
             #     print(f"\033[1;93m[FITTER ERROR]\033[0m Invalid channel index {i} for using evaluate() with exclusive mode")
             # else:
-            return sigma_model(i, bare_masses, g, c, kinematics, self.channel_setup)
+            return sigma_model(i, bare_masses, g, c, kinematics, self.setup)
         else:
             print(f"\033[1;93m[FITTER ERROR]\033[0m Invalid mode {mode} for using evaluate()")

@@ -58,7 +58,7 @@ def limit_warning(m, param_spec):
             print(f"              parameter {name} has converged at upper limit {result}")
     return
 
-def save_conditions(param_spec, setup, limits, inc_data=None, exc_data=None, out_txt=None):
+def save_conditions(param_spec, setup, limits, n_points, out_txt=None):
     """Write a record of what a fit was actually run with: starting values
     and limits for every free parameter, and the channel / coupling-group
     setup. Meant to be called alongside report() so a fit's *inputs* are
@@ -76,16 +76,24 @@ def save_conditions(param_spec, setup, limits, inc_data=None, exc_data=None, out
     lines.append("-- data fitted --")
 
     # if "inclusive" in limits:
-    if inc_data is not None:
-        lines.append(f"   {'inclusive':{' '}<10}    : {limits['inclusive']['low']:{' '}<5} - {limits['inclusive']['high']:{' '}<5}  |  {len(inc_data[0]):{' '}<7} datapoints")
-                    #  f"{limits.get('inclusive', DEFAULT_FIT_RANGE).get('low', DEFAULT_FIT_RANGE['low'])} - "
-                    #  f"{limits.get('inclusive', DEFAULT_FIT_RANGE).get('high', DEFAULT_FIT_RANGE['high'])}   | "
-                    #  f"{len(inc_data[0])} events")
-    if exc_data is not None:
-        for i_ex, (i_channels, data) in enumerate(exc_data.items()):
-            # rng = limits.get("exclusive", {}).get(name, DEFAULT_FIT_RANGE)
-            lines.append(f"   {setup.exclusive_names[i_ex]:{' '}<10}    : {limits['exclusive'][setup.exclusive_names[i_ex]]['low']:{' '}<5} - {limits['exclusive'][setup.exclusive_names[i_ex]]['high']:{' '}<5}  |  {len(data[0]):{' '}<7} datapoints")
+    for mode, n in n_points.items():
+        if mode == "total":
+            continue
+        rng = limits["inclusive"] if mode == "inclusive" else limits["exclusive"][mode]
+        lines.append(f"   {mode:{' '}<10}    : {rng['low']:{' '}<5} - {rng['high']:{' '}<5}  |  {n:{' '}<7} datapoints")
+
     lines.append("")
+
+    # if inc_data is not None:
+    #     lines.append(f"   {'inclusive':{' '}<10}    : {limits['inclusive']['low']:{' '}<5} - {limits['inclusive']['high']:{' '}<5}  |  {len(inc_data[0]):{' '}<7} datapoints")
+    #                 #  f"{limits.get('inclusive', DEFAULT_FIT_RANGE).get('low', DEFAULT_FIT_RANGE['low'])} - "
+    #                 #  f"{limits.get('inclusive', DEFAULT_FIT_RANGE).get('high', DEFAULT_FIT_RANGE['high'])}   | "
+    #                 #  f"{len(inc_data[0])} events")
+    # if exc_data is not None:
+    #     for i_ex, data in exc_data.items():
+    #         # rng = limits.get("exclusive", {}).get(name, DEFAULT_FIT_RANGE)
+    #         lines.append(f"   {setup.exclusive_names[i_ex]:{' '}<10}    : {limits['exclusive'][setup.exclusive_names[i_ex]]['low']:{' '}<5} - {limits['exclusive'][setup.exclusive_names[i_ex]]['high']:{' '}<5}  |  {len(data[0]):{' '}<7} datapoints")
+    # lines.append("")
 
     lines.append("-- channels --")
     for i_c, name in enumerate(setup.names):
@@ -126,18 +134,19 @@ def save_conditions(param_spec, setup, limits, inc_data=None, exc_data=None, out
     else:
         print(text)
 
-def report(m, fit_status, param_spec, inc_data, exc_data, out_txt=None):
-    len_x = len(inc_data[0]) if inc_data is not None else 0
-    for name, data in (exc_data.items() or {}):
-        len_x += len(data[0]) or 0
+def report(m, fit_status, n_points, param_spec, out_txt=None):
+    # len_x = len(inc_data[0]) if inc_data is not None else 0
+    # for name, data in (exc_data.items() or {}):
+    #     len_x += len(data[0]) or 0
+    len_x = n_points["total"]
 
     ndf = len_x - m.nfit
     lines = [
         "=" * 66,
         f" Fit status   : {fit_status}    - {dict_fit_status[fit_status]}",
-        f" chi2         :{m.fval:.2f}",
+        f" chi2         : xxx", ##{m.fval:.2f}",
         f" ndf          : {ndf}   (N = {len_x}, free params = {m.nfit})",
-        f" chi2 / ndf   : {m.fval/ndf:.3f}",
+        f" chi2 / ndf   : xxx", ##{m.fval/ndf:.3f}",
         "-" * 66,
     ]
     for name in param_spec.names:

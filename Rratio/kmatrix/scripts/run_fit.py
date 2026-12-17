@@ -24,7 +24,7 @@ from fitting   import build_parameter_spec, KMatrixFit
 from reporting import *
 
 if __name__ == "__main__":
-    CONFIG_FILE = USER_PATH + "kmatrix/config/dev_multiple_channel_exc.yml"
+    CONFIG_FILE = USER_PATH + "kmatrix/config/safe_config.yml"
 
     config = load_config(CONFIG_FILE)
     try:
@@ -60,13 +60,15 @@ if __name__ == "__main__":
     if len(exclusive_datafiles) > 0:
         exc_data = {}
         try:
-            for i_name, name in enumerate(exclusive_datafiles.keys()): ##(i_p, p), fr in zip(enumerate(exclusive_datafiles), config['fit']['fit_range']['exclusive'].values()):
+            # for i_exname, (exc_name, datafiles) in enumerate(exclusive_datafiles.items()): ##(i_p, p), fr in zip(enumerate(exclusive_datafiles), config['fit']['fit_range']['exclusive'].values()):
+            for i_ex, exc_name in enumerate(setup.exclusive_names):
                 # i_channel = setup.names.index(name)
-                i_channel = tuple(i_c for i_c, i_ex in enumerate(setup.exclusive_idxs) if i_ex == i_name)
-                exclusive_datafiles_full =  [USER_PATH+p for p in exclusive_datafiles[name]]
-                fit_range = config['fit']['fit_range'].get('exclusive', {}).get(name, None)
+                # i_channel = tuple(i_c for i_c, i_ex in enumerate(setup.exclusive_idxs) if i_ex == i_exname)
+                ## -> would be i_channel = setup.exc_ownidx[i_ex] if needed it
+                exclusive_datafiles_full =  [USER_PATH+p for p in exclusive_datafiles[exc_name]]
+                fit_range = config['fit']['fit_range'].get('exclusive', {}).get(exc_name, None)
                 this_data = load_data(exclusive_datafiles_full, fit_range, return_id=False)
-                exc_data[i_channel] = this_data
+                exc_data[i_ex] = this_data
                 nEvents += len(this_data[0])
         except ValueError as e:
             print(e)
@@ -74,10 +76,10 @@ if __name__ == "__main__":
     else:
         exc_data = None
 
-    ## get the number of events
-    nEvents = len(inc_data[0]) if inc_data is not None else 0
-    for name, data in (exc_data.items() or {}):
-        nEvents += len(data[0]) or 0
+    ## get the number of datapoints
+    # nEvents = len(inc_data[0]) if inc_data is not None else 0
+    # for _, data in (exc_data.items() or {}):
+    #     nEvents += len(data[0]) or 0
 
     ## setup fitter
     fit_cfg = config.get("fit", {})
@@ -88,8 +90,10 @@ if __name__ == "__main__":
     start_vals = np.array(param_spec.start, dtype=float)
     test_cost = fitter.cost(start_vals)
     end = time()
-    print(f"\033[1;93m[FITTER INFO]\033[0m Took {(end-start):2f}ms to evaluated the cost function for start values to {nEvents} events with {len(start_vals)} parameters as:")
-    print(f"              {test_cost} (or {test_cost/(nEvents-len(start_vals)):.3f} per ndof)")
+    print(f"\033[1;93m[FITTER INFO]\033[0m Took {(end-start):2f}ms to evaluated the cost function for start values to {fitter.n_points['total']} data points with {len(start_vals)} parameters as:")
+    print(f"              {test_cost} (or {test_cost/fitter.n_points['total']:.3f} per datapoint)")
+
+    save_conditions(param_spec, setup, config['fit']['fit_range'], fitter.n_points, out_txt=f"{today}/{outfolder}/fit_conditions.txt")
 
     ## run the fit!
     # best = fitter.run(n_starts=fit_cfg.get("n_starts", 6),   ## execute the multi-start MIGRAD loop
@@ -105,11 +109,11 @@ if __name__ == "__main__":
             print("              check the R_model - it is returning some complex values")
     if exc_data is not None:
         # for i_exc, x_exc in enumerate(list(exc_data.values())[:][0]):
-        for i_channels, data in exc_data.items():
-            sigma_model = fitter.evaluate(data[0], mode="exclusive", i=i_channels)
+        for i_ex, data in exc_data.items():
+            sigma_model = fitter.evaluate(data[0], mode="exclusive", i=setup.exc_ownidx[i_ex])
             if not np.all(sigma_model.imag == 0):
                 print("\033[1;93m[FITTER WARNING]\033[0m ***WARNING***")
-                print(f"              check sigma_model as exclusive mode {setup.exclusive_idxs[i_channels[0]]} ({setup.exclusive_names[setup.exclusive_idxs[i_channels[0]]]}) is returning some complex values")
+                print(f"              check sigma_model as exclusive mode {i_ex} ({setup.exclusive_names[i_ex]}) is returning some complex values")
 
     ## what is the biggest coupling to set the scale in a minute?
     par = [best.values[name] for name in param_spec.names]
@@ -117,13 +121,13 @@ if __name__ == "__main__":
     max_coupling = max(np.nanmax(abs(g)), np.nanmax(abs(c)))
 
     ## save output                       
-    save_conditions(param_spec, setup, config['fit']['fit_range'], inc_data=inc_data, exc_data=exc_data, out_txt=f"{today}/{outfolder}/fit_conditions.txt")
-    report(best, fitter.status, param_spec, inc_data, exc_data, out_txt=f"{today}/{outfolder}/fit_result.txt")
+    # save_conditions(param_spec, setup, config['fit']['fit_range'], inc_data=inc_data, exc_data=exc_data, out_txt=f"{today}/{outfolder}/fit_conditions.txt")
+    report(best, fitter.status, fitter.n_points, param_spec, out_txt=f"{today}/{outfolder}/fit_result.txt")
     limit_warning(best, param_spec) ## after the above function as report is a big chunk of text in the terminal
     if inc_data is not None:
         make_plot(best, param_spec, setup, config, mode="inclusive", out_pdf=f"{today}/{outfolder}/fit_result_inclusive.pdf")
     if exc_data is not None:
-        for i_ex in range(setup.N_ex): ##exc_data.keys():
+        for i_ex in exc_data.keys(): ##range(setup.N_ex): ##
             make_plot(best, param_spec, setup, config, mode="exclusive", exc_idx=i_ex, out_pdf=f"{today}/{outfolder}/fit_result_exclusive_{setup.exclusive_names[i_ex]}.pdf")
     couplings_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{today}/{outfolder}/couplings.pdf")
     nonresonant_plot(best, param_spec, setup, config['plotting'], vmax=max_coupling, out_pdf=f"{today}/{outfolder}/nonresonant.pdf")
