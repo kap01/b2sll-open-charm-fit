@@ -71,8 +71,12 @@ def Chew_Mandelstamm(s, channel_setup, channel_idx):
         raise ValueError(f"\033[1;95;47m[PHYSICS ERROR]\033[0m Data point {np.nanmax(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with max {np.nanmax(ref_s)}")
     if np.nanmin(s.real) < np.nanmin(ref_s):
         raise ValueError(f"\033[1;95;47m[PHYSICS ERROR]\033[0m Data point {np.nanmin(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with min {np.nanmin(ref_s)}")
-    closest_idx = (np.abs(s.real[..., None]-ref_s)).argmin(axis=-1)
-    cm_vals = ref_cm[closest_idx]
+    # closest_idx = (np.abs(s.real[..., None]-ref_s)).argmin(axis=-1)
+    ##  note np.interp needs an ascending axis and will not take complex values
+    order = np.argsort(ref_s)
+    cm_vals = (np.interp(s.real, ref_s[order], ref_cm[order].real)
+               + 1j * np.interp(s.real, ref_s[order], ref_cm[order].imag))
+    # cm_vals = ref_cm[closest_idx]
     del ref_s, ref_cm
     gc.collect()
     return cm_vals

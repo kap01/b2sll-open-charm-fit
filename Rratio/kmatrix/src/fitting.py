@@ -281,6 +281,26 @@ class KMatrixFit:
             self.minuit = m
         return m
 
+    def minuit_status(self, m, verbose=False):
+        if not m.accurate:
+            try:
+                m.hesse()
+            except Exception as e:
+                print(f"\033[1;96;48m[FITTER ERROR]\033[0m Exception during hesse:\n{e}")
+                return 3
+        ## set status:
+        if not(m.fmin.has_posdef_covar) or  m.fmin.has_made_posdef_covar or m.fmin.hesse_failed:
+            if verbose:
+                print(f"\033[1;96;40m[FITTER WARNING]\033[0m Best fit reported has an issue, check below:")
+                print("                 Hesse() failed:                                   ", m.fmin.hesse_failed)
+                print("                 Accurate + positive definite covariance:          ", m.fmin.has_posdef_covar)
+                print("                 Tried forcing covariance to be positive definite: ", m.fmin.has_made_posdef_covar)
+            return 3 if m.fmin.hesse_failed else 2 if not(m.fmin.has_posdef_covar) else 1 if m.fmin.has_made_posdef_covar else None
+        else:
+            if verbose:
+                print("\033[1;96m[FITTER INFO]\033[0m Fit is valid and covariance is positive definite and accurate")
+            return 0
+
     def run(self, n_starts=6, seed=1, jitter=None):
         """Run MIGRAD with n_starts randomised restarts and keep the best
         valid result. setup() must be called first."""
@@ -291,7 +311,7 @@ class KMatrixFit:
         rng = np.random.default_rng(seed)
         base_start = np.array(self.param_spec.start, dtype=float)
 
-        best = None ## this variable will store/return the best fit result of the following loop
+        best, best_rank = None, None ## this variable will store/return the best fit result of the following loop
         for k in range(n_starts):
             start = time()
             init = base_start.copy()
@@ -317,29 +337,33 @@ class KMatrixFit:
                     m.simplex()
                     m.migrad(ncall=400000)
             except Exception as e:
-                print("[FIT INFO] Exception during migrad:\n", repr(e))
+                print("\033[1;96m[FIT INFO]\033[0m Exception during migrad:\n", repr(e))
                 continue
-                
-            if m.valid and (best is None or m.fval < best.fval):
-                best = m
+
+            ## WAITING FOR UPDATE GUARDING AGAINST BAD POLE BEHAVIOUR IN THE DET TERM OF THE K MATRIX    
+            if m.valid: ## and (best is None or m.fval < best.fval):
+                m_rank = (self.minuit_status(m), m.fval)
+                if best_rank is None or best_rank > m_rank:
+                    best, best_rank = m, m_rank
             end = time()
             print(f"\033[1;96m[FITTER INFO]\033[0m Completed minimisation round {k+1} of {n_starts} jitters, took {end-start:1f}s")
 
         if best is None:
             self.status = 4
-            raise RuntimeError("no valid fit found in any restart")
+            raise RuntimeError("\033[1;96m[FITTER ERROR]\033[0m No valid fit found in any restart")
 
+        self.status = self.minuit_status(best, verbose=True)
         ## more strict validation (have already check it is valid in the above loop)
-        best.hesse()
-        if not(best.fmin.has_posdef_covar) or  best.fmin.has_made_posdef_covar or best.fmin.hesse_failed:
-            print(f"\033[1;96;40m[FITTER WARNING]\033[0m Best fit reported has an issue, check below:")
-            print("                 Hesse() failed:                                   ", best.fmin.hesse_failed)
-            print("                 Accurate + positive definite covariance:          ", best.fmin.has_posdef_covar)
-            print("                 Tried forcing covariance to be positive definite: ", best.fmin.has_made_posdef_covar)
-            self.status = 3 if best.fmin.hesse_failed else 2 if not(best.fmin.has_posdef_covar) else 1 if best.fmin.has_made_posdef_covar else None
-        else:
-            print("\033[1;96m[FITTER INFO]\033[0m Fit is valid and covariance is positive definite and accurate")
-            self.status = 0
+        # best.hesse()
+        # if not(best.fmin.has_posdef_covar) or  best.fmin.has_made_posdef_covar or best.fmin.hesse_failed:
+        #     print(f"\033[1;96;40m[FITTER WARNING]\033[0m Best fit reported has an issue, check below:")
+        #     print("                 Hesse() failed:                                   ", best.fmin.hesse_failed)
+        #     print("                 Accurate + positive definite covariance:          ", best.fmin.has_posdef_covar)
+        #     print("                 Tried forcing covariance to be positive definite: ", best.fmin.has_made_posdef_covar)
+        #     self.status = 3 if best.fmin.hesse_failed else 2 if not(best.fmin.has_posdef_covar) else 1 if best.fmin.has_made_posdef_covar else None
+        # else:
+        #     print("\033[1;96m[FITTER INFO]\033[0m Fit is valid and covariance is positive definite and accurate")
+        #     self.status = 0
 
         self.minuit = best ## overwrite the initial minuit with the best one in either case
         return best
