@@ -11,12 +11,12 @@ from fitting   import build_parameter_spec, KMatrixFit
 from reporting import *
 
 if __name__ == "__main__":
-    today = "2026_12_14" ## "2026_11_12" ## set to the day you did the fit
-    today_out = "2026_12_14" ## "2026_11_12" ## set to the day you want to save this new plot in
-    CONFIG_FILE = USER_PATH + "kmatrix/config/psi3770_only.yml"
+    today = "2026_12_17" ## "2026_11_12" ## set to the day you did the fit
+    today_out = "2026_12_17" ## "2026_11_12" ## set to the day you want to save this new plot in
+    CONFIG_FILE = USER_PATH + "kmatrix/config/job_configs/inclusive_only.yml"
     outfolder = None ## if none will take from config
     outfolder_out = None ## if none will take from config
-    match_conditions = True ## true or false to match conditions to the one in outfolder
+    match_conditions = False ## true or false to match conditions to the one in outfolder
 
     config = load_config(CONFIG_FILE)
     try:
@@ -42,11 +42,11 @@ if __name__ == "__main__":
                 for k in ("name", "mass", "oam", "coupling_group"):
                     config["channels"][i][k] = conditions["channels"][i][k]
         except:
-            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in config and conditions dict structure, check channels, z0 and fit range.\n")
+            raise ValueError(f"\033[1;93;47m[LOAD ERROR]\033[0m Mismatch in config and conditions dict structure, check channels, z0 and fit range.\n")
 
         ## check resonances number is correct
         if conditions["resonances"] != param_spec.n_res:
-            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in number of resonances from results file and config.\n")
+            raise ValueError(f"\033[1;93;47m[LOAD ERROR]\033[0m Mismatch in number of resonances from results file and config.\n")
 
     ## load the data - after the conditions, so the fit ranges match those used in the fit
     inclusive_datafiles = config["paths"]["data_path"].get("inclusive") or []
@@ -85,7 +85,7 @@ if __name__ == "__main__":
     best = fitter.new_minuit()     ## when fitting best is the minuit object returned by running the fit
     ## check same parameters in results dict and param spec:
     if list(result_dict["values"].keys()) != list(best.parameters):
-        raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in parameters from results file and config.\n")
+        raise ValueError(f"\033[1;93;47m[LOAD ERROR]\033[0m Mismatch in parameters from results file and config.\n")
 
     for name, val in result_dict["values"].items():
         best.values[name] = val

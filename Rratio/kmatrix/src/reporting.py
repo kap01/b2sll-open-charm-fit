@@ -50,11 +50,11 @@ def limit_warning(m, param_spec):
         # print(f"[TEMP READOUT CHECK] {name} {result} {lims[0]} {lims[1]}")
         if np.isclose(result, lims[0]):
         # if abs(result-lims[0]) < abs(0.0001*result):
-            print(f"\033[1;93m[REPORT INFO]\033[0m ***WARNING***")
+            print(f"\033[1;92m[REPORT INFO]\033[0m ***WARNING***")
             print(f"              parameter {name} has converged at lower limit {result}")
         elif np.isclose(result, lims[1]):
         # elif abs(result-lims[1]) < abs(0.0001*result):
-            print(f"\033[1;93m[REPORT INFO]\033[0m ***WARNING***")
+            print(f"\033[1;92m[REPORT INFO]\033[0m ***WARNING***")
             print(f"              parameter {name} has converged at upper limit {result}")
     return
 
@@ -129,7 +129,7 @@ def save_conditions(param_spec, setup, limits, n_points, out_txt=None):
     if out_txt is not None:
         with open(out_txt, 'w') as outfile:
             outfile.write(text + "\n")
-        print(f"\033[1;93m[REPORT INFO]\033[0m conditions saved to {out_txt}")
+        print(f"\033[1;92m[REPORT INFO]\033[0m conditions saved to {out_txt}")
         return None
     else:
         print(text)
@@ -169,7 +169,7 @@ def report(m, fit_status, n_points, cost_breakdown, param_spec, out_txt=None):
     if out_txt is not None:
         with open(out_txt, 'w') as outfile:
             outfile.write(text + "\n")
-        print(f"\033[1;93m[REPORT INFO]\033[0m fit result saved to {out_txt}")
+        print(f"\033[1;92m[REPORT INFO]\033[0m fit result saved to {out_txt}")
 
 
 def make_plot(m, param_spec, setup, config, mode, exc_idx=None, n_points={}, cost_breakdown={}, out_pdf=None, data_only=False):
@@ -251,7 +251,7 @@ def make_plot(m, param_spec, setup, config, mode, exc_idx=None, n_points={}, cos
         ax = axis
         grid = [plot_lo, plot_hi]
     else:
-        print(f"\033[1;93m[REPORT ERROR]\033[0m Argument data_only should be True/False, not {data_only}")
+        print(f"\033[1;92;47m[REPORT ERROR]\033[0m Argument data_only should be True/False, not {data_only}")
 
     ##  - plot the data
     markers = ['o', 'v', 's', 'P', '*'] ## expect less than 5 sources for now
@@ -293,12 +293,12 @@ def make_plot(m, param_spec, setup, config, mode, exc_idx=None, n_points={}, cos
     for i_c in channel_idxs: ## don't know where the ee (i.e. non-o-c) channels are
         m_threshold = setup.masses[i_c] + setup.masses2[i_c]
         if (m_threshold<plot_lo) or (m_threshold>plot_hi):
-            print(f"\033[1;93m[REPORT INFO]\033[0m Channel {i_c} ({setup.names[i_c]}) with threshold {m_threshold} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
+            print(f"\033[1;92m[REPORT INFO]\033[0m Channel {i_c} ({setup.names[i_c]}) with threshold {m_threshold} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
         elif setup.excited[i_c]:
-            print(f"\033[1;93m[REPORT INFO]\033[0m Channel {i_c} ({setup.names[i_c]}) is an a channel with same mass, different l, omitting from plot")
+            print(f"\033[1;92m[REPORT INFO]\033[0m Channel {i_c} ({setup.names[i_c]}) is an a channel with same mass, different l, omitting from plot")
         else:
             ax.axvline(m_threshold, color="deepskyblue", ls="-.", lw=0.9, zorder=zorder)
-            y_pos = ax.get_ylim()[1] * 0.953
+            y_pos = ax.get_ylim()[1] * 0.945
             if not first_loop:
                 if m_threshold-m_threshold_prev < 0.01:
                     y_pos -= 0.27
@@ -315,7 +315,7 @@ def make_plot(m, param_spec, setup, config, mode, exc_idx=None, n_points={}, cos
     for param, val in zip(param_spec.names, par):
         if param in mass_names:
             if (val<plot_lo) or (val>plot_hi):
-                print(f"\033[1;93m[REPORT INFO]\033[0m resonance {param} with {val} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
+                print(f"\033[1;92m[REPORT INFO]\033[0m resonance {param} with {val} is out of plot range [{plot_lo}, {plot_hi}], omitting from plot")
             else:
                 ax.axvline(val, color="yellowgreen", ls="--", lw=0.8, zorder=zorder)
                 ax.text(
@@ -354,19 +354,20 @@ def make_plot(m, param_spec, setup, config, mode, exc_idx=None, n_points={}, cos
     #     fval_annotation = r"  $\chi^{2}$     : "+f"{m.fval:.2f}\n"+r"$\chi^{2}$/ndof :    "+f"{m.fval/(len(x_all) - m.nfit):.2f}"
     #     axis[0].annotate(fval_annotation, (0.98,0.97), xycoords='axes fraction', va='top', ha='right', fontsize=13)
     # except TypeError:
-    #     print(f"\033[1;93m[REPORT WARNING]\033[0m Unable to find fit quality metrics from minuit object, omitting annotation")
+    #     print(f"\033[1;92m[REPORT WARNING]\033[0m Unable to find fit quality metrics from minuit object, omitting annotation")
     key = "inclusive" if mode == "inclusive" else name
     if not data_only and n_points.get(key) and key in cost_breakdown:
         fval_annotation = (r"  $\chi^{2}$     : " + f"{cost_breakdown[key]:.2f}\n"
                         + r"$\chi^{2}$/N :    " + f"{cost_breakdown[key]/n_points[key]:.2f}")
         axis[0].annotate(fval_annotation, (0.98,0.03), xycoords='axes fraction', va='bottom', ha='right', fontsize=13)
-
+    else:
+        print(f"\033[1;92;40m[REPORT WARNING]\033[0m Not specified information needed for chi2 breakdown on plot for {mode}")
 
     fig.subplots_adjust(left=0.08, right=0.98, top=0.94, bottom=0.08, hspace=0.06)
 
     if out_pdf is not None:
         fig.savefig(out_pdf, bbox_inches='tight')
-        print(f"\033[1;93m[REPORT INFO]\033[0m plot saved to {out_pdf}")
+        print(f"\033[1;92m[REPORT INFO]\033[0m plot saved to {out_pdf}")
         plt.close(fig)
         return None
     else:
@@ -419,7 +420,7 @@ def couplings_plot(m, param_spec, setup, config, vmax=None, out_pdf=None):
  
     if out_pdf is not None:
         fig.savefig(out_pdf, bbox_inches='tight')
-        print(f"\033[1;93m[REPORT INFO]\033[0m coupling plot saved to {out_pdf}")
+        print(f"\033[1;92m[REPORT INFO]\033[0m coupling plot saved to {out_pdf}")
         return None
     else:
         return fig
@@ -465,7 +466,7 @@ def nonresonant_plot(m, param_spec, setup, config, vmax=None, out_pdf=None):
  
     if out_pdf is not None:
         fig.savefig(out_pdf, bbox_inches='tight')
-        print(f"\033[1;93m[REPORT INFO]\033[0m coupling plot saved to {out_pdf}")
+        print(f"\033[1;92m[REPORT INFO]\033[0m coupling plot saved to {out_pdf}")
         plt.close(fig)
         return None
     else:
@@ -493,7 +494,7 @@ def plot_covariance(m, param_spec, out_pdf=None):
     im = ax.imshow(corr, cmap=my_cmap, vmin=-vlim, vmax=vlim)
  
     ax.set_xticks(range(n))
-    ax.set_xticklabels(names, rotate=45, fontsize=8)
+    ax.set_xticklabels(names, rotation=45, fontsize=8)
     ax.set_yticks(range(n))
     ax.set_yticklabels(names, fontsize=8)
  
@@ -502,7 +503,7 @@ def plot_covariance(m, param_spec, out_pdf=None):
  
     if out_pdf is not None:
         fig.savefig(out_pdf, bbox_inches='tight')
-        print(f"\033[1;93m[REPORT INFO]\033[0m correlation plot saved to {out_pdf}")
+        print(f"\033[1;92m[REPORT INFO]\033[0m correlation plot saved to {out_pdf}")
         plt.close(fig)
         return None
     else:
@@ -542,7 +543,7 @@ def make_CM_plot(cm_vals, s_vals, m1_val, m2_val, oam_val, channelname, out_pdf=
 
     if out_pdf is not None:
         fig.savefig(out_pdf, bbox_inches='tight')
-        print(f"\033[1;93m[CM INFO]\033[0m plot saved to {out_pdf}")
+        print(f"\033[1;91m[CM INFO]\033[0m plot saved to {out_pdf}")
         return None
     else:
         return fig
@@ -552,7 +553,7 @@ def save_lookup_table(cm_vals, s_vals, out_txt=None):
     save_info = np.vstack([cm_vals, s_vals])
     if out_txt is not None:
         np.savetxt(out_txt, save_info)
-        print(f"\033[1;93m[CM INFO]\033[0m lookup table saved to {out_txt}")
+        print(f"\033[1;91m[CM INFO]\033[0m lookup table saved to {out_txt}")
         return None
     else:
         return save_info

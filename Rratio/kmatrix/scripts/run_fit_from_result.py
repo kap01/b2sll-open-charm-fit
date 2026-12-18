@@ -50,6 +50,7 @@ if __name__ == "__main__":
 
     ## load fit conditions and result
     if args.ref != None:
+        print(f"\033[1;94m[RUN INFO]\033[0m Matching conditions with file at {RUNNING_PATH}/{args.ref}/fit_conditions.txt")
         conditions = load_fit_conditions(f"{RUNNING_PATH}/{args.ref}/fit_conditions.txt")
         result_dict = load_fit_result(f"{RUNNING_PATH}/{args.ref}/fit_result.txt")
         try:
@@ -59,15 +60,16 @@ if __name__ == "__main__":
                 for k in ("name", "mass", "oam", "coupling_group"):
                     config["channels"][i][k] = conditions["channels"][i][k]
         except Exception:
-            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in config and conditions dict structure, check channels, z0 and fit range.\n") from None
+            raise ValueError(f"\033[1;93;47m[LOAD ERROR]\033[0m Mismatch in config and conditions dict structure, check channels, z0 and fit range.\n") from None
 
         ## check resonances number is correct
         if conditions["resonances"] != param_spec.n_res:
-            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in number of resonances from results file and config.\n")
+            raise ValueError(f"\033[1;93;47m[LOAD ERROR]\033[0m Mismatch in number of resonances from results file and config.\n")
         ## check same parameters in results dict and param spec:
         if list(result_dict["values"].keys()) != list(param_spec.names):
-            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Mismatch in parameters from results file and config.\n")
+            raise ValueError(f"\033[1;93;47m[LOAD ERROR]\033[0m Mismatch in parameters from results file and config.\n")
     else: ## need to extract the jitter config if not using a result:
+        print("\033[1;94;40m[RUN WARNING]\033[0m No ref file specified so not validating previous conditions")
         jitter = config["fit"]["jitter"] or {"mass": 0.02, "coupling": 0.4, "baseline": 0.0, "non_res":0.05}
 
 
@@ -107,6 +109,7 @@ if __name__ == "__main__":
 
     ## overwrite all the start values in param_spec to the fit result + jitter
     if args.seed is not None:
+        print(f"\033[1;94m[RUN INFO]\033[0m Jittering start values with seed {args.seed}")
         floor = 0.001 ## if err < floor => use floor
         jitterer = np.random.default_rng(args.seed)
         for i, name in enumerate(param_spec.names):
@@ -127,6 +130,8 @@ if __name__ == "__main__":
                 elif this_val_jittered > param_spec.limits[i][1]:
                     this_val_jittered = param_spec.limits[i][1]
                 param_spec.start[i] = this_val_jittered
+    else:
+        print("\033[1;94;40m[RUN WARNING]\033[0m No seed specified so not jittering")
 
     ## set up the fit, it will never know about the jittering, just treat as a normal fit
     fit_cfg = config.get("fit", {})
@@ -137,7 +142,7 @@ if __name__ == "__main__":
     start_vals = np.array(param_spec.start, dtype=float)
     test_cost = fitter.cost(start_vals)
     end = time()
-    print(f"\033[1;93m[FITTER INFO]\033[0m Took {(end-start):2f}ms to evaluated the cost function for start values to {fitter.n_points['total']} data points with {len(start_vals)} parameters as:")
+    print(f"\033[1;96m[FITTER INFO]\033[0m Took {(end-start):2f}ms to evaluated the cost function for start values to {fitter.n_points['total']} data points with {len(start_vals)} parameters as:")
     print(f"              {test_cost} (or {test_cost/fitter.n_points['total']:.3f} per datapoint)")
 
     save_conditions(param_spec, setup, config['fit']['fit_range'], fitter.n_points, out_txt=f"{outfolder}/fit_conditions.txt")
@@ -151,13 +156,13 @@ if __name__ == "__main__":
     if inc_data is not None:
         R_model = fitter.evaluate(inc_data[0], mode="inclusive") ## will be all inc and exc parts combined
         if not np.all(R_model.imag == 0):
-            print("\033[1;93m[FITTER WARNING]\033[0m ***WARNING***")
+            print("\033[1;96;40m[FITTER WARNING]\033[0m ***WARNING***")
             print("              check the R_model - it is returning some complex values")
     if exc_data is not None:
         for i_ex, data in exc_data.items():
             sigma_model = fitter.evaluate(data[0], mode="exclusive", i=setup.exc_ownidx[i_ex])
             if not np.all(sigma_model.imag == 0):
-                print("\033[1;93m[FITTER WARNING]\033[0m ***WARNING***")
+                print("\033[1;96;40m[FITTER WARNING]\033[0m ***WARNING***")
                 print(f"              check sigma_model as exclusive mode {i_ex} ({setup.exclusive_names[i_ex]}) is returning some complex values")
 
     ## what is the biggest coupling to set the scale in a minute?

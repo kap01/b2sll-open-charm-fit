@@ -83,7 +83,7 @@ if __name__ == "__main__":
     start_vals = np.array(param_spec.start, dtype=float)
     test_cost = fitter.cost(start_vals)
     end = time()
-    print(f"\033[1;93m[FITTER INFO]\033[0m Took {(end-start):2f}ms to evaluated the cost function for start values to {fitter.n_points['total']} data points with {len(start_vals)} parameters as:")
+    print(f"\033[1;96m[FITTER INFO]\033[0m Took {(end-start):2f}ms to evaluated the cost function for start values to {fitter.n_points['total']} data points with {len(start_vals)} parameters as:")
     print(f"              {test_cost} (or {test_cost/fitter.n_points['total']:.3f} per datapoint)")
 
     save_conditions(param_spec, setup, config['fit']['fit_range'], fitter.n_points, out_txt=f"{today}/{outfolder}/fit_conditions.txt")
@@ -98,14 +98,14 @@ if __name__ == "__main__":
     if inc_data is not None:
         R_model = fitter.evaluate(inc_data[0], mode="inclusive") ## will be all inc and exc parts combined
         if not np.all(R_model.imag == 0):
-            print("\033[1;93m[FITTER WARNING]\033[0m ***WARNING***")
+            print("\033[1;96;40m[FITTER WARNING]\033[0m ***WARNING***")
             print("              check the R_model - it is returning some complex values")
     if exc_data is not None:
         # for i_exc, x_exc in enumerate(list(exc_data.values())[:][0]):
         for i_ex, data in exc_data.items():
             sigma_model = fitter.evaluate(data[0], mode="exclusive", i=setup.exc_ownidx[i_ex])
             if not np.all(sigma_model.imag == 0):
-                print("\033[1;93m[FITTER WARNING]\033[0m ***WARNING***")
+                print("\033[1;96;40m[FITTER WARNING]\033[0m ***WARNING***")
                 print(f"              check sigma_model as exclusive mode {i_ex} ({setup.exclusive_names[i_ex]}) is returning some complex values")
 
     ## what is the biggest coupling to set the scale in a minute?

@@ -94,11 +94,11 @@ def validate_config(config):
     ## check all top-level keys present
     for key in ("channels", "resonances", "baseline", "non_resonant", "paths", "plotting", "constants", "fit"):
         if key not in config:
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m config is missing required top-level key '{key}'")
+            raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m config is missing required top-level key '{key}'")
 
     ## check CM paths present
     if "CM_path" not in config["paths"]:
-        raise ValueError("\033[1;93m[CONFIG WARNING]\033[0m No path for Chew Mandelstam lookup table specified")
+        raise ValueError("\033[1;93;40m[CONFIG WARNING]\033[0m No path for Chew Mandelstam lookup table specified")
 
     channels_cfg = config["channels"]
     resonances_cfg = config["resonances"]
@@ -109,36 +109,36 @@ def validate_config(config):
     ## ---------------------------------------------------------------- channels
     ## check at least 2 channels
     if len(channels_cfg) < 2:
-        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m need at least two channels (one production, one open-charm)")
+        raise ValueError("\033[1;93;47m[CONFIG ERROR]\033[0m need at least two channels (one production, one open-charm)")
 
     ## check only 1 production channel - may remove for adding P-vector capacity
     n_production = sum(1 for c in channels_cfg if c.get("role", None) == "production")
     if n_production != 1:
-        raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m exactly one channel must have role: production (found {n_production})")
+        raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m exactly one channel must have role: production (found {n_production})")
     
     ## check channel names are unique, exclusive data is matched to channels by name
     channel_names = [c.get("name", None) for c in channels_cfg]
     if None in channel_names:
-        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m every channel needs a name")
+        raise ValueError("\033[1;93;47m[CONFIG ERROR]\033[0m every channel needs a name")
     duplicates = sorted({n for n in channel_names if channel_names.count(n) > 1})
     if duplicates:
-        raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m channel names must be unique, found duplicates: {duplicates}")
+        raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m channel names must be unique, found duplicates: {duplicates}")
 
 
     ## check coupling group specified for all non-prodution channels
     for c in channels_cfg:
         if c.get("role") != "production" and "coupling_group" not in c:
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m channel '{c.get('name', '?')}' needs a coupling_group")
+            raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m channel '{c.get('name', '?')}' needs a coupling_group")
 
     ## ---------------------------------------------------------------- (non) resonances
     ## check at least one resonances
     if len(resonances_cfg) < 1:
-        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m need at least one resonance")
+        raise ValueError("\033[1;93;47m[CONFIG ERROR]\033[0m need at least one resonance")
 
     ## check each resonances has a mass and list of couplings
     for r in resonances_cfg:
         if "label" not in r or "mass" not in r or "couplings" not in r:
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m malformed resonance entry: {r}")
+            raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m malformed resonance entry: {r}")
     
     ## check all coupling groups have a channel
     r_cgs = []
@@ -149,7 +149,7 @@ def validate_config(config):
     c_cgs = list(set([c["coupling_group"] for c in channels_cfg]))
     for cg in r_cgs:
         if cg not in c_cgs:
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m coupling group '{cg}' used in resonances but does not belong to any channel")
+            raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m coupling group '{cg}' used in resonances but does not belong to any channel")
 
     ## check non resonant matrices present + right shape (lower triangular, dim of N_groups x N_groups)
     N_g = len(c_cgs)
@@ -157,31 +157,31 @@ def validate_config(config):
         try:
             mat = non_resonant_cfg[key]
         except KeyError:
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m Missing the setup {key} in the non_resonant contribution")
+            raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m Missing the setup {key} in the non_resonant contribution")
         ## check number of rows is correct:
         if len(mat) != N_g:
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m Malformed non_resonant {key} matrix, number of rows =/= number of coupling groups")
+            raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m Malformed non_resonant {key} matrix, number of rows =/= number of coupling groups")
         for this_len, row in zip(range(1, N_g+1), mat):
             if len(row) != this_len:
-                raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m Malformed non_resonant {key} matrix, number of columns =/= number of coupling groups")
+                raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m Malformed non_resonant {key} matrix, number of columns =/= number of coupling groups")
 
     ## ---------------------------------------------------------------- data
     ## check data paths correct format
     ## overall a dict:
     if not isinstance(datapath_cfg, dict):
-        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path must be a dict with keys 'inclusive' and/or 'exclusive' ")
+        raise ValueError("\033[1;93;47m[CONFIG ERROR]\033[0m paths.data_path must be a dict with keys 'inclusive' and/or 'exclusive' ")
     ## inclsuive is a list:
     inclusive_cfg = datapath_cfg.get("inclusive", None) or []
     if not isinstance(inclusive_cfg, list):
-        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.inclusive must be a list of files or empty")
+        raise ValueError("\033[1;93;47m[CONFIG ERROR]\033[0m paths.data_path.inclusive must be a list of files or empty")
     ## exclsuive is a dict:
     exclusive_cfg = datapath_cfg.get("exclusive", None) or {}
     if not isinstance(exclusive_cfg, dict):
-        raise ValueError("\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.exclusive must be a dict with keys of the channel or empty")
+        raise ValueError("\033[1;93;47m[CONFIG ERROR]\033[0m paths.data_path.exclusive must be a dict with keys of the channel or empty")
     ## exclsuive dict values are list:
     for mode, paths in exclusive_cfg.items():
         if paths is not None and not isinstance(paths, list):
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m paths.data_path.exclusive.{mode} must be a list of files or empty")
+            raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m paths.data_path.exclusive.{mode} must be a list of files or empty")
 
     ## and check there is actually some data somewhere
     has_inclusive = len(inclusive_cfg) > 0
@@ -198,7 +198,7 @@ def validate_config(config):
     for c in channels_cfg:
         if c.get("exclusive_name", None) is not None:
             if c['exclusive_name'] not in exclusive_cfg.keys():
-                raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m Channel {c['name']} has source {c['exclusive_name']} but this is not in the exclusive data modes")
+                raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m Channel {c['name']} has source {c['exclusive_name']} but this is not in the exclusive data modes")
 
     ## and check the exclusive modes data have a channel assigned
     for mode, paths in exclusive_cfg.items():
@@ -208,7 +208,7 @@ def validate_config(config):
                 has_channel = True
                 break
         if not has_channel:
-            raise ValueError(f"\033[1;93m[CONFIG ERROR]\033[0m Exclusive source {mode} has no assigned channels")
+            raise ValueError(f"\033[1;93;47m[CONFIG ERROR]\033[0m Exclusive source {mode} has no assigned channels")
 
     ## ---------------------------------------------------------------- fit_range
     ## check fit range specified and if not set default to avoid needing to catch it being missing
@@ -334,12 +334,12 @@ def load_data(paths, fit_range=None, return_id=False):
     for idx, p in enumerate(paths):
         ext = p.split('.')[-1]
         if ext not in DATA_LOADERS:
-            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m No loader for file type '{ext}' ({p}), "
+            raise ValueError(f"\033[1;93;47m[LOAD ERROR]\033[0m No loader for file type '{ext}' ({p}), "
                              f"             expected one of {list(DATA_LOADERS)}")
         try:
             data = DATA_LOADERS[ext](p)
         except:
-            raise ValueError(f"\033[1;93m[LOAD ERROR]\033[0m Couldn't load the datafile at: \n             {p}"
+            raise ValueError(f"\033[1;93;47m[LOAD ERROR]\033[0m Couldn't load the datafile at: \n             {p}"
                               "\ncheck file exists and is expected format")           
 
         this_x, this_y, this_eyl, this_eyh = process_data(*data, fit_range)
@@ -373,13 +373,13 @@ def validate_cm_file(setup, user_path=USER_PATH):
         for i in range(setup.N_ch):
             filename = build_cm_filename(setup, i, USER_PATH).replace(outfolder_txt, "")
             if filename in existing_CMs:
-                raise FileExistsError(f"""\033[1;93m[SETUP ERROR]\033[0m CM lookup table for \033[0;93m{setup.names[i]}\033[0m already exists in
+                raise FileExistsError(f"""\033[1;91;47m[CM ERROR]\033[0m CM lookup table for \033[0;93m{setup.names[i]}\033[0m already exists in
                                \033[0;93m{outfolder_txt}\033[0m
                                will not overwrite, remove file, or channel from config""")
-        print(f"\033[1;93m[SETUP INFO]\033[0m CM folder at \033[0;93m{outfolder_txt}\033[0m exists,")
+        print(f"\033[1;91m[CM INFO]\033[0m CM folder at \033[0;93m{outfolder_txt}\033[0m exists,")
         print("             but none of channels in config are present, will calculate all")
     else:
-        print("\033[1;93m[SETUP INFO]\033[0m Making newfolder for CMs, all will be calculated")
+        print("\033[1;91m[CM INFO]\033[0m Making newfolder for CMs, all will be calculated")
         makedirs(outfolder_txt)
     return
 
@@ -388,7 +388,7 @@ def load_cm_vals(setup, channel_idx, user_path=USER_PATH):
     try:
         lookup_table = np.loadtxt(filename, dtype=complex)
     except:
-        raise IOError(f"""\033[1;93m[CM ERROR]\033[0m Couldn't read CM lookup table at
+        raise IOError(f"""\033[1;91;47m[CM ERROR]\033[0m Couldn't read CM lookup table at
 \n\033[0;93m{filename}\033[0m,\n
                     check you have run plot_CM_functions?""") from None
 
@@ -438,15 +438,15 @@ def load_fit_result(path):
 
     if not values:
         raise ValueError(
-            f"\033[1;93m[LOAD ERROR]\033[0m No parameter lines found in {path}.\n"
+            f"\033[1;93;47m[LOAD ERROR]\033[0m No parameter lines found in {path}.\n"
             "             Check the file was written by reporting.report()."
         )
     if chi2 is None or ndf is None:
         raise ValueError(
-            f"\033[1;93m[LOAD ERROR]\033[0m Could not parse chi2 / ndf from {path}."
+            f"\033[1;93;47m[LOAD ERROR]\033[0m Could not parse chi2 / ndf from {path}."
         )
 
-    print(f"\033[1;93m[LOAD INFO]\033[0m Read fit result from {path}")
+    print(f"\033[1;93;47m[LOAD INFO]\033[0m Read fit result from {path}")
     print(f"            chi2={chi2:.2f}  ndf={ndf}  fit_status={fit_status}")
     print(f"            {sum(not v for v in fixed.values())} free + {sum(fixed.values())} fixed parameters")
 

@@ -270,7 +270,7 @@ class KMatrixFit:
                 if lims == "FIXED":
                     m.fixed[name] = True
                 else:
-                    print("\033[1;93m[FITTER INFO]\033[0m ***WARNING***")
+                    print("\033[1;96m[FITTER INFO]\033[0m ***WARNING***")
                     print(f"             unexpected limit value for parameter {name} : {lims}, check config file")
                     print(f"             fixing parameter in fit by default")
                     m.fixed[name] = True
@@ -323,7 +323,7 @@ class KMatrixFit:
             if m.valid and (best is None or m.fval < best.fval):
                 best = m
             end = time()
-            print(f"\033[1;93m[FITTER INFO]\033[0m Completed minimisation round {k+1} of {n_starts} jitters, took {end-start:1f}s")
+            print(f"\033[1;96m[FITTER INFO]\033[0m Completed minimisation round {k+1} of {n_starts} jitters, took {end-start:1f}s")
 
         if best is None:
             self.status = 4
@@ -332,13 +332,13 @@ class KMatrixFit:
         ## more strict validation (have already check it is valid in the above loop)
         best.hesse()
         if not(best.fmin.has_posdef_covar) or  best.fmin.has_made_posdef_covar or best.fmin.hesse_failed:
-            print(f"\033[1;93m[FITTER WARNING]\033[0m Best fit reported has an issue, check below:")
+            print(f"\033[1;96;40m[FITTER WARNING]\033[0m Best fit reported has an issue, check below:")
             print("                 Hesse() failed:                                   ", best.fmin.hesse_failed)
             print("                 Accurate + positive definite covariance:          ", best.fmin.has_posdef_covar)
             print("                 Tried forcing covariance to be positive definite: ", best.fmin.has_made_posdef_covar)
             self.status = 3 if best.fmin.hesse_failed else 2 if not(best.fmin.has_posdef_covar) else 1 if best.fmin.has_made_posdef_covar else None
         else:
-            print("\033[1;93m[FITTER INFO]\033[0m Fit is valid and covariance is positive definite and accurate")
+            print("\033[1;96m[FITTER INFO]\033[0m Fit is valid and covariance is positive definite and accurate")
             self.status = 0
 
         self.minuit = best ## overwrite the initial minuit with the best one in either case
@@ -351,7 +351,7 @@ class KMatrixFit:
         R_model bound to "the current state of this fit"; scalar or array
         sqrt_s both work (see R_model)."""
         if self.minuit is None:
-            print("\033[1;93m[FITTER ERROR]\033[0m Call new_minuit() (and usually run()) before evaluate()")
+            print("\033[1;96;47m[FITTER ERROR]\033[0m Call new_minuit() (and usually run()) before evaluate()")
             return
         par = [self.minuit.values[name] for name in self.param_spec.names]
         bare_masses, g, c, baseline = self.param_spec.unpack(par)
@@ -361,11 +361,11 @@ class KMatrixFit:
         elif mode == "exclusive":
             ## UDATED: changed validation of i as now expect tuple
             if type(i) is not tuple:
-                print(f"\033[1;93m[FITTER INFO]\033[0m Converting channel idx {i} to tuple to calculate sigma_model...")
+                print(f"\033[1;96;47m[FITTER INFO]\033[0m Converting channel idx {i} to tuple to calculate sigma_model...")
                 i = tuple(i)
             # if i is None or i > self.setup.N_ch: ## NEEDS UPDATE: this validation is for old inputs, decude whether to replace or remove
-            #     print(f"\033[1;93m[FITTER ERROR]\033[0m Invalid channel index {i} for using evaluate() with exclusive mode")
+            #     print(f"\033[1;96m[FITTER ERROR]\033[0m Invalid channel index {i} for using evaluate() with exclusive mode")
             # else:
             return sigma_model(i, bare_masses, g, c, kinematics, self.setup)
         else:
-            print(f"\033[1;93m[FITTER ERROR]\033[0m Invalid mode {mode} for using evaluate()")
+            print(f"\033[1;96;47m[FITTER ERROR]\033[0m Invalid mode {mode} for using evaluate()")

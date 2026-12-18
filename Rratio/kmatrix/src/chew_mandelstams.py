@@ -243,7 +243,7 @@ def CMfunc_P_wave_equalmass(s_vals, m1_val, q0_val, epsilon_val=EPSILON):
  
 # - wrapper function
 def Chew_Mandelstamm(s_vals, m1_val, m2_val, oam_val, q0_val=1.0, epsilon_val=EPSILON):
-    print(f"\033[1;93m[CM INFO]\033[0m Computing Chew-Mandelstam for m1={m1_val}, m2={m2_val}, L={oam_val}...")
+    print(f"\033[1;91m[CM INFO]\033[0m Computing Chew-Mandelstam for m1={m1_val}, m2={m2_val}, L={oam_val}...")
     ## first catch cases with a pole in the fit region (P wave specific but can generally catch all cases)
     if np.min(s_vals.real) < s_threshold(m1_val, m2_val)-4*q0_val:
         return CMfunc_general_integral(s_vals, m1_val, m2_val, oam_val, q0_val, epsilon_val)

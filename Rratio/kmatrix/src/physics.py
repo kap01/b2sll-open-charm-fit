@@ -68,9 +68,9 @@ def vertex_factor(vfs):
 def Chew_Mandelstamm(s, channel_setup, channel_idx):
     ref_s, ref_cm = load_cm_vals(channel_setup, channel_idx)
     if np.nanmax(s.real) > np.nanmax(ref_s):
-        raise ValueError(f"\033[1;93m[PHYSICS ERROR]\033[0m Data point {np.nanmax(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with max {np.nanmax(ref_s)}")
+        raise ValueError(f"\033[1;95;47m[PHYSICS ERROR]\033[0m Data point {np.nanmax(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with max {np.nanmax(ref_s)}")
     if np.nanmin(s.real) < np.nanmin(ref_s):
-        raise ValueError(f"\033[1;93m[PHYSICS ERROR]\033[0m Data point {np.nanmin(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with max {np.nanmin(ref_s)}")
+        raise ValueError(f"\033[1;95;47m[PHYSICS ERROR]\033[0m Data point {np.nanmin(s)} is out of range for Chew Mandelstam lookup table for {channel_setup.names[channel_idx]} with min {np.nanmin(ref_s)}")
     closest_idx = (np.abs(s.real[..., None]-ref_s)).argmin(axis=-1)
     cm_vals = ref_cm[closest_idx]
     del ref_s, ref_cm
@@ -99,7 +99,7 @@ def precompute_kinematics(sqrt_s, setup):
     AsymChi2.__init__, or once per plotting grid in reporting.py) and
     reuse the result -- never call it inside a per-MIGRAD-iteration cost
     function."""
-    print(f"\033[1;93m[PHYSICS INFO]\033[0m Start calculating the kinematics for {len(sqrt_s)} s-value(s)...")
+    print(f"\033[1;95m[PHYSICS INFO]\033[0m Start calculating the kinematics for {len(sqrt_s)} s-value(s)...")
 
     ## pull these out of setup to make syntax easier
     sqrt_s = np.atleast_1d(sqrt_s).astype(complex)
