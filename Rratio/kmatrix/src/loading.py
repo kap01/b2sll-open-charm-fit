@@ -411,7 +411,7 @@ def load_fit_result(path):
             if line.startswith("Fit status "):
                 fit_status = int(line.split(":")[-1].strip().split("-")[0])
             ## - get the chi2, e.g. " chi2         : 71.82"
-            if line.startswith("chi2 "):
+            if line.startswith("chi2  "):
                 chi2 = float(line.split(":")[1].strip())
             ## get the ndf, e.g. "ndf          : 116   (N = 127, free params = 11)"
             elif line.startswith("ndf "):
